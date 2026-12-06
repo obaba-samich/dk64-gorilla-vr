@@ -1074,6 +1074,7 @@ static void vr_test_requests(Actor *player) {
 static s32 vr_barrel_cooldown;
 static Actor *vr_barrel_logged;   // the last barrel logged as near the body
 static s32 vr_diag_barrel_placed;
+static s32 vr_diag_training_set;
 static s32 vr_diag_barrel_map = -1;
 static s32 vr_diag_barrel_spot;
 static f32 vr_diag_barrel_home[3];
@@ -1187,6 +1188,18 @@ static void vr_body_barrels(Actor *player) {
             vr_barrel_logged = closest;
             recomp_printf("[vr-loco] barrel near: type %d, state 0x%X, interaction type %d, %.0f away, dy %.0f\n",
                 closest->unk58, closest->control_state, closest->unk132, vr_sqrt(closest_d2), closest_dy);
+        }
+        if (vr_hands.diag_climb == 3 && !vr_diag_training_set) {
+            // diag_barrel: training started but not done, so Training Grounds' barrels spawn open
+            // (Unlock everything marks all training done, which hides them)
+            static const s16 done[] = { 0x182, 0x183, 0x184, 0x185, 0x187 };
+            s32 k;
+            vr_diag_training_set = 1;
+            setFlag(0x17F, 1, 0);
+            for (k = 0; k < 5; k++) {
+                setFlag(done[k], 0, 0);
+            }
+            recomp_printf("[vr-loco] diag barrel: training spawned, not done (for the training barrels)\n");
         }
         if (current_map != vr_diag_barrel_map) {
             vr_diag_barrel_map = current_map;
