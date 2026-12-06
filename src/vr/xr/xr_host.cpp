@@ -2116,12 +2116,14 @@ private:
             // Gorilla Tag's head collider: the eyes never go into the floor under the body.
             // Crouching low stops a head's radius over it (the game says how far the eyes'
             // standing point is over that floor).
+            headFloorLift = 0.0f;
             {
                 dk64vr_body pb, lb;
                 dk64vr_get_bodies(&pb, &lb);
                 if (lb.active && (lb.eye_floor_gap > 0.0f) && (lb.world_scale > 0.0f)) {
                     const float lowest = -(lb.eye_floor_gap / lb.world_scale - HeadRadiusM);
                     if (headInOrigin.p.y < lowest) {
+                        headFloorLift = lowest - headInOrigin.p.y;
                         headInOrigin.p.y = lowest;
                         if (!headFloorLogged) {
                             headFloorLogged = true;
@@ -2812,7 +2814,10 @@ private:
         h.valid = s.valid ? 1 : 0;
         const Vec3 a = eyeInHead[0].p, b = eyeInHead[1].p;
         h.head[0] = 0.5f * (a.x + b.x);
-        h.head[1] = 0.5f * (a.y + b.y);
+        // the game gets where the head really is: only the view is held over the floor (with the
+        // held-up head, ducking never got low enough to crouch for Tiny and Diddy, and the hands
+        // pivoted about a head that wasn't there)
+        h.head[1] = 0.5f * (a.y + b.y) - headFloorLift;
         h.head[2] = 0.5f * (a.z + b.z);
         h.head_yaw = quatYaw(headInOriginQ);
         h.head_look_up = std::clamp(quatRotate(headInOriginQ, Vec3 { 0.0f, 0.0f, -1.0f }).y, -1.0f, 1.0f);
@@ -4420,6 +4425,7 @@ private:
     float standingEyeM = 0.0f;           // calibrated standing eye height over the floor
     bool standingEyeCalibrated = false;
     bool headFloorLogged = false;
+    float headFloorLift = 0.0f;         // how far the eyes were held up over the floor this frame (m)
     bool diagHeightOn = false;          // diag_height is moving the head this frame
     double diagHeightLogS = 0.0;
     int diagHeightRecentred = -1;
