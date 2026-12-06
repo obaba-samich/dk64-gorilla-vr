@@ -309,6 +309,7 @@ static gtl_vec3 vr_disp;
 static s32 vr_launch_count;        // bumps on upward throws: the host presses A for the jump
 static s32 vr_flying;
 static s32 vr_fly_frames;
+static s32 vr_fly_unseen_ground;   // frames the game has had the flying Kong on ground the core doesn't see
 static u8 vr_fly_states[8];        // player states that belong to this throw
 static s32 vr_fly_state_count;
 static gtl_vec3 vr_fly_expect;     // where the throw put the body, to see the game push it back
@@ -1845,6 +1846,7 @@ void vr_gorilla_pre_frame(void) {
         }
         vr_flying = 1;
         vr_fly_frames = 0;
+        vr_fly_unseen_ground = 0;
         vr_fly_state_count = 0;
         vr_fly_states[vr_fly_state_count++] = player->control_state;
         vr_body.launch_speed = sp;
@@ -1857,6 +1859,15 @@ void vr_gorilla_pre_frame(void) {
             vr_fly_end("grabbed");
         } else if (vr_loco.grounded && vr_loco.velocity.y <= 0.0f && vh2 < stop * stop) {
             vr_fly_end("landed");
+        } else if (!vr_loco.grounded && vr_fly_frames > 5 && vr_loco.velocity.y <= 0.0f && (VR_ACTOR_CONTACT(player) & 1)) {
+            // The game has the Kong on the ground but the core's floor query doesn't see it (a
+            // low platform just overhead hides the floor below from it): no friction there, so
+            // the throw slid on at full speed. The game takes over after a few frames of that.
+            if (++vr_fly_unseen_ground >= 3) {
+                vr_fly_end("landed (on ground the core doesn't see)");
+            }
+        } else {
+            vr_fly_unseen_ground = 0;
         }
     }
     if (vr_flying) {
