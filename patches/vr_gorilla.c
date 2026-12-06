@@ -450,6 +450,8 @@ static s32 vr_state_carrying(u8 st) {
 static Actor *vr_barrel_inside;   // the Tag Barrel the body went into (until the Kong is out again)
 static s32 vr_barrel_map = -1;     // the map it was in
 
+static s32 vr_is_barrel(s32 type);
+
 static s32 vr_in_tag_barrel(Actor *player) {
     u8 st = player->control_state;
     // Out again once the Kong is back on its feet or in the air, or in another map. Not on any
@@ -457,6 +459,28 @@ static s32 vr_in_tag_barrel(Actor *player) {
     // which forgot the barrel, so the Kong sat in it as if climbing and got a let-go Z press.
     if (current_map != vr_barrel_map || (vr_barrel_hold == 0 && (st == VR_STATE_NORMAL || st == VR_STATE_AIR))) {
         vr_barrel_inside = NULL;
+    }
+    if (st == 66 && vr_barrel_inside == NULL) {
+        // the game put the Kong in a barrel itself (a Baboon Blast starts in one, a fall can land
+        // you in one): held at a barrel's centre counts as inside it, or the arms took it for a
+        // frozen hang and pressed Z to let go
+        s32 i, n = actor_count < 256 ? actor_count : 256;
+        for (i = 0; i < n; i++) {
+            Actor *a = actor_list[i];
+            f32 dx, dz, dy;
+            if (a == NULL || a == player || (u32)a == 0xFFFFFFFF || !vr_is_barrel(a->unk58)) {
+                continue;
+            }
+            dx = player->x_position - a->x_position;
+            dz = player->z_position - a->z_position;
+            dy = player->y_position - a->y_position;
+            if (dx * dx + dz * dz < 12.0f * 12.0f && dy > -30.0f && dy < 30.0f) {
+                vr_barrel_inside = a;
+                vr_barrel_map = current_map;
+                recomp_printf("[vr-loco] the game has the Kong in a barrel (actor type %d)\n", a->unk58);
+                break;
+            }
+        }
     }
     // 66 is also a frozen hang, so it only counts after the body went into a barrel (headless:
     // the barrel pulls the Kong to its centre, goes to state 1, and the Kong waits in 66)
