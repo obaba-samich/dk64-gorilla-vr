@@ -10,6 +10,8 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "dk64vr_camsmooth.h"
 #include "dk64vr_input.h"
@@ -373,6 +375,46 @@ static void testSettingsIgnoreLocale() {
     std::free(out);
     dk64vr_settings_free(&s);
     setlocale(LC_NUMERIC, saved.c_str());
+}
+
+static void testSettingsUnreadableFileKept() {
+    // vr.toml there but unreadable: the defaults are used and the file isn't written over
+    char dir[] = "/tmp/dk64vr-settings-XXXXXX";
+    if (!mkdtemp(dir)) {
+        return;
+    }
+    std::string path = std::string(dir) + "/vr.toml";
+    const char *text = "version=1\n[vr]\narm_scale = 1.5\n";
+    FILE *f = std::fopen(path.c_str(), "wb");
+    CHECK(f != nullptr);
+    if (!f) {
+        return;
+    }
+    std::fwrite(text, 1, std::strlen(text), f);
+    std::fclose(f);
+    chmod(path.c_str(), 0);
+    FILE *probe = std::fopen(path.c_str(), "rb");
+    if (probe) {
+        std::fclose(probe);   // running as root: can't make it unreadable
+        std::printf("  (unreadable-file test skipped)\n");
+    } else {
+        dk64vr_settings_t s = {};
+        CHECK(!dk64vr_settings_load(&s, path.c_str()));
+        CHECK_NEAR(s.values[dk64vr_settings_index("arm_scale")], 1.15, 1e-6);
+        dk64vr_settings_free(&s);
+        chmod(path.c_str(), 0644);
+        f = std::fopen(path.c_str(), "rb");
+        char back[128] = {};
+        size_t n = f ? std::fread(back, 1, sizeof(back) - 1, f) : 0;
+        if (f) {
+            std::fclose(f);
+        }
+        CHECK(n == std::strlen(text) && std::strcmp(back, text) == 0);
+    }
+    chmod(path.c_str(), 0644);
+    std::remove(path.c_str());
+    std::remove((path + ".tmp").c_str());
+    rmdir(dir);
 }
 
 static void testEyeNearSettings() {
@@ -2898,6 +2940,7 @@ int main() {
     testEyeNearSettings();
     testArmLocomotionSettings();
     testSettingsIgnoreLocale();
+    testSettingsUnreadableFileKept();
     testSchedulerSteady120();
     testSchedulerSteady90And72();
     testSchedulerJitter();
