@@ -1904,6 +1904,38 @@ void vr_gorilla_post_frame(void) {
     recomp_vr_publish_body(&vr_body);
 }
 
+// @recomp: the barrels' per-frame "can the player go in" check (decomp: tagBarrelCheckPlayerCollision),
+// unchanged, plus the other half of a body entry. When the game's collision pairs a jumping Kong
+// with a barrel, the barrel's own update also records the hit (phase 4, the player as its target):
+// a bonus or training barrel waits for exactly that before it spins, shrinks and loads its game.
+// The body entry (vr_body_barrels) only did the player's half, which is enough for Tag Barrels, so
+// a bonus barrel held the Kong frozen inside and never started (headless, Helm lobby). Its check
+// runs right before it looks, so the barrel the body went into gets the hit here.
+extern PlayerAdditionalActorData *extra_player_info_pointer;
+extern Actor *gCurrentActorPointer;
+extern GlobalASMStruct35 D_global_asm_807FBB70;
+
+RECOMP_PATCH void func_global_asm_8068086C(void) {
+    if (current_character_index[0] >= 5) {
+        gCurrentActorPointer->unk132 = 4;
+        gCurrentActorPointer->object_properties_bitfield &= ~0x8000;
+        gCurrentActorPointer->shadow_opacity = 0x7F;
+    } else {
+        gCurrentActorPointer->object_properties_bitfield |= 0x8000;
+        gCurrentActorPointer->unk132 = 1;
+    }
+    if (extra_player_info_pointer->unkCA != 0) {
+        gCurrentActorPointer->unk132 = 4;
+    }
+    if (gCurrentActorPointer != NULL && gCurrentActorPointer == vr_barrel_inside && character_change_array != NULL
+        && (gCurrentActorPointer->unk58 == ACTOR_BONUS_BARREL || gCurrentActorPointer->unk58 == ACTOR_BONUS_BARREL_HELM
+            || gCurrentActorPointer->unk58 == ACTOR_BONUS_TRAINING)
+        && D_global_asm_807FBB70.unk200 < 4) {
+        D_global_asm_807FBB70.unk1FC = character_change_array[0].playerPointer;
+        D_global_asm_807FBB70.unk200 = 4;
+    }
+}
+
 // @recomp: the actor movement step. For the player while a hand holds on (or paddles), the move is
 // the hands' displacement instead of speed along the heading; with nothing held the head's own
 // room-scale walk is added before the game's move. Everything after it (walls, floors, triggers)
