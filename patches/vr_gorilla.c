@@ -2016,7 +2016,10 @@ RECOMP_PATCH void func_global_asm_8068086C(void) {
     if (extra_player_info_pointer->unkCA != 0) {
         gCurrentActorPointer->unk132 = 4;
     }
-    if (gCurrentActorPointer != NULL && gCurrentActorPointer == vr_barrel_inside && character_change_array != NULL
+    // only for the barrel the body just went into (while the game pulls the Kong in): a barrel
+    // the game itself holds the Kong in (after its game) or one remembered from before a map
+    // reload would be handed the hit again and could start its game over
+    if (gCurrentActorPointer != NULL && vr_barrel_hold > 0 && gCurrentActorPointer == vr_barrel_target && character_change_array != NULL
         && (gCurrentActorPointer->unk58 == ACTOR_BONUS_BARREL || gCurrentActorPointer->unk58 == ACTOR_BONUS_BARREL_HELM
             || gCurrentActorPointer->unk58 == ACTOR_BONUS_TRAINING)
         && D_global_asm_807FBB70.unk200 < 4) {
