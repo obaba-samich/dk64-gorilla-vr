@@ -3,6 +3,7 @@
 //
 //   tools/docker/build-linux.sh vrtest     (or any C++17 compiler, see src/vr/tests/CMakeLists.txt)
 #include <algorithm>
+#include <clocale>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -348,6 +349,30 @@ static void testArmLocomotionSettings() {
     CHECK_NEAR(e.file_values[dk64vr_settings_index("swim_accel")], 1.17, 1e-6);
     CHECK_NEAR(e.file_values[dk64vr_settings_index("diag_height")], 0, 0);
     dk64vr_settings_free(&e);
+}
+
+static void testSettingsIgnoreLocale() {
+    // A toolkit can switch the C library to the user's locale before vr.toml is read; numbers
+    // in the file still have a dot either way.
+    const char *was = setlocale(LC_NUMERIC, nullptr);
+    std::string saved = was ? was : "C";
+    if (!setlocale(LC_NUMERIC, "de_DE.UTF-8") && !setlocale(LC_NUMERIC, "de_DE.utf8")) {
+        std::printf("  (no de_DE locale: locale test skipped)\n");
+        return;
+    }
+    dk64vr_settings_t s = {};
+    dk64vr_settings_defaults(&s);
+    const char *text = "version=1\n[vr]\nport_schema=5\narm_scale = 1.5\nswim_accel = 2,5\n";
+    dk64vr_settings_parse(&s, text, std::strlen(text));
+    CHECK_NEAR(s.file_values[dk64vr_settings_index("arm_scale")], 1.5, 1e-6);
+    CHECK_NEAR(s.file_values[dk64vr_settings_index("swim_accel")], 1.17, 1e-6);   // a comma isn't TOML
+    size_t len = 0;
+    char *out = dk64vr_settings_format(&s, &len);
+    CHECK(out != nullptr && std::strstr(out, "arm_scale = 1.5") != nullptr);
+    CHECK(out != nullptr && std::strstr(out, "1,5") == nullptr);
+    std::free(out);
+    dk64vr_settings_free(&s);
+    setlocale(LC_NUMERIC, saved.c_str());
 }
 
 static void testEyeNearSettings() {
@@ -2872,6 +2897,7 @@ int main() {
     testEyeNearAndFog();
     testEyeNearSettings();
     testArmLocomotionSettings();
+    testSettingsIgnoreLocale();
     testSchedulerSteady120();
     testSchedulerSteady90And72();
     testSchedulerJitter();
