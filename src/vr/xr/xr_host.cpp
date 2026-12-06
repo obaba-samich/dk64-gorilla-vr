@@ -3092,6 +3092,15 @@ private:
 
         uint32_t navHeld = r.navHeld;
         const double sinceStart = monotonicSeconds() - sessionStartS;
+        if ((setting("diag_menu_at") > 0.0) && (setting("diag_menu_every") > 0.0) && (sinceStart > setting("diag_menu_at"))) {
+            // Diagnostic: the View short press again every diag_menu_every seconds (the menu
+            // opens, closes, opens...: quick switches between the panel and the world)
+            const int n = int((sinceStart - setting("diag_menu_at")) / setting("diag_menu_every"));
+            if (n != diagMenuToggles) {
+                diagMenuToggles = n;
+                diagMenuReads = 0;
+            }
+        }
         if ((setting("diag_menu_at") > 0.0) && (sinceStart > setting("diag_menu_at")) && (diagMenuReads < 2)) {
             // Diagnostic: the View short press, for two reads.
             if (diagMenuReads == 0) {
@@ -4444,6 +4453,7 @@ private:
     } pointer;
     bool pointerDown = false;
     uint32_t diagMenuReads = 0;
+    int diagMenuToggles = 0;
     bool diagStartLogged = false;
     double diagHudNextS = 0.0;
     double diagSnapNextS = 0.0;

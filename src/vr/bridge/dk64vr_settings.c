@@ -173,6 +173,9 @@ static const sfvr_setting_key port_keys[] = {
 	// Diagnostic: open the recomp menu this many seconds after the session starts (as a View
 	// press would). 0 = off.
 	{ "diag_menu_at", SFVR_SETTING_FLOAT, 0.0, 0.0, 3600.0, NULL },
+	// Diagnostic: with diag_menu_at, press View again every this many seconds (the menu opens
+	// and closes over and over: quick switches between the panel and the world). 0 = once.
+	{ "diag_menu_every", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
 	// Diagnostic: a tour of the VR settings menu (Menu + View) this many seconds after the
 	// session starts, in stereo play if the run gets there within a minute more: the quick menu,
 	// pad focus, the pointer on a control and a click, every tab, scrolling, Defaults armed
