@@ -2952,6 +2952,12 @@ private:
         h.warp_map = testWarpMap;
         h.warp_exit = testWarpExit;
         h.unlock_req = testUnlockReq;
+        if (uiCapturing) {
+            // A recomp menu is open over the game, which keeps running under it: the controllers
+            // point at the menu, they don't move the Kong (pointing round it stroked, pushed and
+            // threw the body behind the held view)
+            h.valid = 0;
+        }
         dk64vr_publish_hands(&h);
 
         // contact haptics from the game's last frame
