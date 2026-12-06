@@ -317,6 +317,39 @@ static void testEyeNearAndFog() {
     CHECK_NEAR(RT64::projectionFogZ(0.7f, 123, 1, 0), 0.7f, 0);
 }
 
+// The arm locomotion keys D47 added: a value that isn't one reads as the default, one out of
+// range is held to its range, and a file without them gets them added.
+static void testArmLocomotionSettings() {
+    dk64vr_settings_t s = {};
+    dk64vr_settings_defaults(&s);
+    const char *bad = "version=1\n[vr]\nport_schema=5\nswim_accel=banana\nswim_grip=maybe\nstanding_eye_height=nan\n";
+    CHECK(dk64vr_settings_parse(&s, bad, std::strlen(bad)) > 0);
+    CHECK_NEAR(s.file_values[dk64vr_settings_index("swim_accel")], 1.17, 1e-6);
+    CHECK_NEAR(s.file_values[dk64vr_settings_index("swim_grip")], 0, 0);
+    CHECK_NEAR(s.file_values[dk64vr_settings_index("standing_eye_height")], 1.55, 1e-6);
+    dk64vr_settings_free(&s);
+
+    dk64vr_settings_t r = {};
+    dk64vr_settings_defaults(&r);
+    const char *out = "version=1\n[vr]\nport_schema=5\nswim_accel=99\nstanding_eye_height=-3\nswim_grip=true\n";
+    dk64vr_settings_parse(&r, out, std::strlen(out));
+    CHECK_NEAR(r.file_values[dk64vr_settings_index("swim_accel")], 4.0, 1e-6);
+    CHECK_NEAR(r.file_values[dk64vr_settings_index("standing_eye_height")], 1.0, 1e-6);
+    CHECK_NEAR(r.file_values[dk64vr_settings_index("swim_grip")], 1, 0);
+    const char *low = "version=1\n[vr]\nport_schema=5\nswim_accel=-1\n";
+    dk64vr_settings_parse(&r, low, std::strlen(low));
+    CHECK_NEAR(r.file_values[dk64vr_settings_index("swim_accel")], 0.2, 1e-6);
+    dk64vr_settings_free(&r);
+
+    dk64vr_settings_t e = {};
+    dk64vr_settings_defaults(&e);
+    // no file at all: every key is added with its default
+    CHECK(dk64vr_settings_parse(&e, "", 0) > 0);
+    CHECK_NEAR(e.file_values[dk64vr_settings_index("swim_accel")], 1.17, 1e-6);
+    CHECK_NEAR(e.file_values[dk64vr_settings_index("diag_height")], 0, 0);
+    dk64vr_settings_free(&e);
+}
+
 static void testEyeNearSettings() {
     dk64vr_settings_t s = {}, saved = {};
     dk64vr_settings_defaults(&s);
@@ -2838,6 +2871,7 @@ int main() {
     testFogRemap();
     testEyeNearAndFog();
     testEyeNearSettings();
+    testArmLocomotionSettings();
     testSchedulerSteady120();
     testSchedulerSteady90And72();
     testSchedulerJitter();
