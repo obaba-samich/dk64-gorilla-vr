@@ -3940,7 +3940,10 @@ private:
         const float width = 2.0f * distance * std::tan(20.0f * 3.1415926f / 180.0f) * float(setting("hud_scale")) / 100.0f;
         Pose head;
         head.q = quatMul(origin.q, headInOriginQ);
-        head.p = { 0.5f * (eyeSubmitPose[0].p.x + eyeSubmitPose[1].p.x), 0.5f * (eyeSubmitPose[0].p.y + eyeSubmitPose[1].p.y), 0.5f * (eyeSubmitPose[0].p.z + eyeSubmitPose[1].p.z) };
+        // where the eyes really are: the compositor draws the quad from there, and the eyes held
+        // up over the floor (crouching low) put it that far above the view
+        head.p = { 0.5f * (eyeSubmitPose[0].p.x + eyeSubmitPose[1].p.x), 0.5f * (eyeSubmitPose[0].p.y + eyeSubmitPose[1].p.y) - headFloorLift,
+            0.5f * (eyeSubmitPose[0].p.z + eyeSubmitPose[1].p.z) };
         Quat facing = head.q;
         const dk64vr_game_state state = gameState();
         if (state.scene == DK64VR_SCENE_FIRST_PERSON) {
