@@ -2168,6 +2168,12 @@ private:
     void updateStereoLatch() {
         const dk64vr_game_state state = gameState();
         const bool published = (state.frame != 0);
+        if (sceneChangedS == 0.0) {
+            // the timing lines count from here until the first scene change (from 0 they printed
+            // the clocks' own values, about the machine's uptime)
+            sceneChangedS = displayS;
+            sceneChangedMonoS = monotonicSeconds();
+        }
         if (published && (state.scene != lastScene)) {
             dk64vr_logf("scene: %s -> %s (%.2f s after the last)", sceneName(lastScene), sceneName(state.scene), displayS - sceneChangedS);
             lastScene = state.scene;
@@ -2347,7 +2353,7 @@ private:
         fadeTarget = !frozen ? 0.0f : (((state.scene == DK64VR_SCENE_TRANSITION) && !pausePanel) ? 1.0f : ((pausePanel || menuPanel) ? 0.6f : fadeTarget));
     }
 
-    // The fade quad's alpha moves towards its target: to black in 0.15 s, back in 0.3 s.
+    // The fade quad's alpha moves towards its target: to black in 0.15 s, back in 0.15 s.
     void stepFade() {
         const float dt = float(std::clamp(periodS, 0.0, 0.1));
         if (fadeAlpha < fadeTarget) {
