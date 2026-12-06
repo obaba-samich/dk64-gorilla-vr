@@ -555,6 +555,22 @@ static void rig_turn(rig *r, float deg, int release) {
     gtl_turn(&r->s, sn, cs, &r->in, release);
 }
 
+static void test_history_after_reset(void) {
+    /* right after a reset the throw speed is this step's, not one from before the reset */
+    rig r;
+    rig_init(&r, HANDS_OUT);
+    r.fw.has_floor = 1;
+    r.in.external_flight = 0;
+    rig_start(&r, V(0, 4, 0));
+    r.p.ground_friction = 0;
+    r.s.velocity.x = 120;
+    rig_step(&r, 8, Z3, Z3, Z3);
+    gtl_reset(&r.s, r.s.body, &r.in);
+    rig_step(&r, 1, Z3, Z3, Z3);
+    CHECK(fabsf(gtl_history_velocity(&r.s, &r.p).x) < 1.0f, "stale speed in the history: %f",
+          gtl_history_velocity(&r.s, &r.p).x);
+}
+
 static void test_turn_keeps_flight_speed(void) {
     /* a snap turn mid-throw: the body flies on at the same speed (it used to stop dead) */
     rig r;
@@ -781,6 +797,7 @@ int main(void) {
         { "zero dt is a no-op", test_zero_dt_is_noop },
         { "head height", test_head_height },
         { "external flight", test_external_flight },
+        { "history after a reset", test_history_after_reset },
         { "a turn keeps the flight speed", test_turn_keeps_flight_speed },
         { "a smooth turn keeps the strokes", test_smooth_turn_keeps_stroking },
         { "a smooth turn holds the hand", test_smooth_turn_holds_the_hand },
