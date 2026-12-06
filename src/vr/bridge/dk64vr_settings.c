@@ -370,8 +370,8 @@ static int classify_line(const char *s, size_t len, kv_t *kv) {
 	size_t val_start = i;
 	bool quoted = false;
 	for (; i < len; i++) {
-		if (s[i] == '\\' && quoted) {
-			i++;
+		if (s[i] == '\\' && quoted && i + 1 < len) {
+			i++;   // (a backslash ending the line escapes nothing: stepping over it read past the line)
 		}
 		else if (s[i] == '"') {
 			quoted = !quoted;
