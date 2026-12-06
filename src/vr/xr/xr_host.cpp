@@ -2697,6 +2697,56 @@ private:
         }
     }
 
+    // Diagnostic abuse (diag_abuse, after diag_gorilla's rowing): keep rowing, but break the
+    // input on purpose, a 12 s routine over and over. Tests only.
+    void diagAbuseHands(dk64vr_hands &h, double t) {
+        diagGorillaHands(h);
+        const double c = std::fmod(t, 12.0);
+        int phase = 0;
+        const char *what = "rowing";
+        if ((c >= 2.0) && (c < 3.0)) {
+            phase = 1;
+            what = "left hand lost";
+            h.hand[0][0] = h.head[0] - 0.3f;   // where publishHands puts an untracked hand
+            h.hand[0][1] = h.head[1] - 0.5f;
+            h.hand[0][2] = h.head[2];
+        }
+        else if ((c >= 4.0) && (c < 5.0)) {
+            phase = 2;
+            what = "all tracking lost";
+            h.valid = 0;
+        }
+        else if ((c >= 5.0) && (c < 7.0)) {
+            phase = 3;
+            what = "both hands in one place";
+            for (int k = 0; k < 3; k++) {
+                h.hand[0][k] = h.hand[1][k];
+            }
+        }
+        else if ((c >= 7.0) && (c < 7.05)) {
+            phase = 4;
+            what = "right hand jumps 30 m";
+            h.hand[1][2] -= 30.0f;
+        }
+        else if ((c >= 8.0) && (c < 8.05)) {
+            phase = 5;
+            what = "right hand jumps 10 km";
+            h.hand[1][0] += 10000.0f;
+            h.hand[1][1] -= 10000.0f;
+        }
+        else if ((c >= 9.0) && (c < 9.5)) {
+            phase = 6;
+            what = "300 ms stall";
+        }
+        if (phase != diagAbusePhase) {
+            diagAbusePhase = phase;
+            dk64vr_logf("diag abuse: %s", what);
+            if (phase == 6) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            }
+        }
+    }
+
     // Diagnostic gestures (diag_gestures, after diag_gorilla's rowing): a fixed 10 s routine of
     // punch, gun draw, two shots, holster, orange throw, double punch, so each one shows up in
     // the [vr-gesture] log. Writes positions, grips and triggers; velocities follow from them.
@@ -2826,6 +2876,12 @@ private:
             const double t = displayS - diagGorillaStartS - setting("diag_gorilla");
             if ((t >= 0.0) && (t < setting("diag_barrel"))) {
                 h.diag_climb = 3;   // the game side: walk the body into the nearest open barrel
+            }
+        }
+        if ((setting("diag_abuse") > 0.0) && stereoLatched && (diagGorillaStartS != 0.0) && !diagClimb) {
+            const double t = displayS - diagGorillaStartS - setting("diag_gorilla");
+            if ((t >= 0.0) && (t < setting("diag_abuse"))) {
+                diagAbuseHands(h, t);
             }
         }
         if (diagHeightOn && !diagClimb) {
@@ -4504,6 +4560,7 @@ private:
     bool gorillaHandsSeen = false;
     uint32_t gorillaBodyFrameSeen = 0;
     double diagGorillaStartS = 0.0;
+    int diagAbusePhase = -1;            // diag_abuse's last logged phase
     // Testing tab requests (counters the game acts on once per change)
     int32_t testWarpReq = 0, testWarpMap = 0, testWarpExit = 0, testUnlockReq = 0;
     double diagTestPlayS = 0.0;

@@ -176,6 +176,11 @@ static const sfvr_setting_key port_keys[] = {
 	// Diagnostic: with diag_menu_at, press View again every this many seconds (the menu opens
 	// and closes over and over: quick switches between the panel and the world). 0 = once.
 	{ "diag_menu_every", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
+	// Diagnostic: for this many seconds after diag_gorilla, keep rowing but break the input on
+	// purpose, a 12 s routine over and over: one hand loses tracking, both do, both hands in the
+	// same place, a hand jumps 30 m and 10 km for a few frames, a 300 ms stall (dropped frames).
+	// 0 = off.
+	{ "diag_abuse", SFVR_SETTING_FLOAT, 0.0, 0.0, 3600.0, NULL },
 	// Diagnostic: a tour of the VR settings menu (Menu + View) this many seconds after the
 	// session starts, in stereo play if the run gets there within a minute more: the quick menu,
 	// pad focus, the pointer on a control and a click, every tab, scrolling, Defaults armed
