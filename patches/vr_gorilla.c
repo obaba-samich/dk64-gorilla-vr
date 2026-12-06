@@ -2327,6 +2327,8 @@ static const VrArmBones vr_arm_bones[5][2] = {
     { { 4, 5, 6, { 7, 8, 9, -1 } }, { 10, 11, 12, { 13, 14, 15, 16 } } },       // Chunky, 23
 };
 
+static const s32 vr_arm_bone_count[5] = { 25, 37, 21, 39, 23 };
+
 static Mtx vr_arm_mtx[2][VR_ARM_MAX_BONES];
 static u32 vr_arms_posed_frame = 0xFFFFFFFFu;
 
@@ -2539,7 +2541,9 @@ Mtx *vr_gorilla_pose_body(Actor *actor, Mtx *bones, s32 count) {
     f32 yaw;
 
     if (character_change_array == NULL || actor != character_change_array[0].playerPointer
-        || bones == NULL || count <= 0) {
+        || bones == NULL || count <= 0 || count > VR_ARM_MAX_BONES) {
+        // (more bones than the copy holds: the model reads its matrices from the copy, so the
+        // ones past its end would be whatever follows it)
         return bones;
     }
     if (!vr_real_arms_wanted()) {
@@ -2549,9 +2553,6 @@ Mtx *vr_gorilla_pose_body(Actor *actor, Mtx *bones, s32 count) {
         // First person without the Kong's own arms: the whole body folds into the eyes, in the
         // draw's copy only. (Shrinking the actor's matrix instead also shrank the bones its hit
         // spheres come from, so barrels and anything else the body bumps into never felt it.)
-        if (count > VR_ARM_MAX_BONES) {
-            count = VR_ARM_MAX_BONES;
-        }
         out = vr_arm_mtx[D_global_asm_807444FC & 1];
         eye = vr_arm_head();
         for (i = 0; i < count; i++) {
@@ -2559,9 +2560,6 @@ Mtx *vr_gorilla_pose_body(Actor *actor, Mtx *bones, s32 count) {
             vr_bone_fold(m, &out[i], eye);
         }
         return out;
-    }
-    if (count > VR_ARM_MAX_BONES) {
-        count = VR_ARM_MAX_BONES;   // more than any Kong has; the rest are drawn as the game has them
     }
     out = vr_arm_mtx[D_global_asm_807444FC & 1];
     k = current_character_index[0];
@@ -2573,7 +2571,9 @@ Mtx *vr_gorilla_pose_body(Actor *actor, Mtx *bones, s32 count) {
     for (i = 0; i < count; i++) {
         posed[i] = 0;
     }
-    ok = (k >= 0 && k <= 4);
+    // the arm table is for each Kong's own skeleton: another model (Gorilla Gone's, an
+    // instrument's) has other bones at those numbers, so it keeps the box arms
+    ok = (k >= 0 && k <= 4) && count == vr_arm_bone_count[k];
     for (h = 0; h < 2 && ok; h++) {
         const VrArmBones *ab = &vr_arm_bones[k][h];
         ok = vr_pose_arm(ab, bones, out, count, h, right, fwd);
