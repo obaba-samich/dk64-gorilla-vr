@@ -288,6 +288,8 @@ static Actor *vr_barrel_target;    // the barrel the body went into
 static s32 vr_barrel_hold;         // frames the game gets to pull the Kong into it
 static s32 vr_in_water;
 static f32 vr_yaw;                 // body heading (radians, game convention)
+static Actor *vr_rot_player;       // the player whose y_rotation post_frame last set from the head
+static s16 vr_rot_set;             // ... and what it set it to
 static f32 vr_height;              // eyes above the feet at the recentre pose, world units
 static f32 vr_ws = 26.0f;          // game units per metre this frame (see vr_setup_params)
 static s32 vr_initialised;
@@ -1428,13 +1430,18 @@ void vr_gorilla_pre_frame(void) {
     }
 
     if (!vr_initialised || player != vr_player_seen) {
-        vr_yaw = vr_game_to_heading(player->y_rotation);
+        // The Kong's heading, unless it's still the one post_frame gave it: that's the body's
+        // heading plus where the head looked, so taking it as the body's turned the world by
+        // the head's turn every time the arms came back (each recomp menu, tracking loss)
+        if (player != vr_rot_player || (player->y_rotation & 0xFFF) != vr_rot_set) {
+            vr_yaw = vr_game_to_heading(player->y_rotation);
+        }
         vr_build_input(&in, dt);
         gtl_reset(&vr_loco, vr_feet_to_body(player), &in);
         vr_initialised = 1;
         vr_player_seen = player;
-        recomp_printf("[vr-loco] body reset at %.1f %.1f %.1f, kong %d\n", player->x_position,
-            player->y_position, player->z_position, current_character_index[0]);
+        recomp_printf("[vr-loco] body reset at %.1f %.1f %.1f, kong %d, heading %.0f\n", player->x_position,
+            player->y_position, player->z_position, current_character_index[0], vr_yaw * (180.0f / VR_PI));
     }
 
     // The game is authoritative for where the body is: walls, platforms, warps.
@@ -1905,6 +1912,8 @@ void vr_gorilla_post_frame(void) {
                 face = vr_gst_out.aim_yaw;   // punches, oranges, the gun face the move
             }
             player->y_rotation = vr_heading_to_game(vr_yaw + face);
+            vr_rot_player = player;
+            vr_rot_set = player->y_rotation & 0xFFF;
         }
         // camera: the tracked head offset is added by the host at display rate, so publish the
         // standing eye point over the feet
