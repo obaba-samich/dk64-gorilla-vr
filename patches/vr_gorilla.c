@@ -1079,6 +1079,8 @@ static void vr_body_barrels(Actor *player) {
     {
         Actor *nearest = NULL;
         f32 nearest_d2 = 1e12f;
+        Actor *closest = NULL;     // the nearest barrel of any kind, for the log
+        f32 closest_d2 = 1e12f, closest_dy = 0.0f;
         for (i = 0; i < n; i++) {
             Actor *a = actor_list[i];
             f32 dx, dz, dy, d2, r;
@@ -1093,11 +1095,10 @@ static void vr_body_barrels(Actor *player) {
                 nearest = a;
                 nearest_d2 = d2;
             }
-            if ((d2 < 80.0f * 80.0f || vr_hands.diag_climb == 3) && a != vr_barrel_logged) {
-                // what a barrel near the body is doing (why one doesn't take us)
-                vr_barrel_logged = a;
-                recomp_printf("[vr-loco] barrel near: type %d, state 0x%X, interaction type %d, %.0f away, dy %.0f\n",
-                    a->unk58, a->control_state, a->unk132, vr_sqrt(d2), dy);
+            if (d2 < closest_d2) {
+                closest = a;
+                closest_d2 = d2;
+                closest_dy = dy;
             }
             // hidden (state 0x14) or not taking anyone right now (interaction type, 0x132, isn't 1;
             // the old decomp's "interactable" at 0x5C is another bitfield, which is why hands never
@@ -1127,6 +1128,13 @@ static void vr_body_barrels(Actor *player) {
                 vr_initialised = 0;    // the hands start fresh wherever the barrel takes us
                 return;
             }
+        }
+        if (closest != NULL && closest != vr_barrel_logged && (closest_d2 < 80.0f * 80.0f || vr_hands.diag_climb == 3)) {
+            // what the barrel nearest the body is doing (why one doesn't take us). Only the
+            // nearest: logging each barrel in reach alternated between two of them every frame
+            vr_barrel_logged = closest;
+            recomp_printf("[vr-loco] barrel near: type %d, state 0x%X, interaction type %d, %.0f away, dy %.0f\n",
+                closest->unk58, closest->control_state, closest->unk132, vr_sqrt(closest_d2), closest_dy);
         }
         if (current_map != vr_diag_barrel_map) {
             vr_diag_barrel_map = current_map;
