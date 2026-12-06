@@ -2229,9 +2229,11 @@ private:
 
         // Hysteresis: the scene can reach us a frame early or late, so a change must hold. Only
         // single-frame flips need filtering (lesson 71); 12 frames, with the blink, made the
-        // switch between the flat panel and the world feel like a second in the headset.
+        // switch between the flat panel and the world feel like a second in the headset. The
+        // count is in headset frames, so the change must also be there on a second game frame
+        // (gameFramesHeld): at 72-120 Hz four headset frames can be a single game frame.
         if (want != stereoLatched) {
-            if (++latchCount >= 4) {
+            if ((++latchCount >= 4) && gameFramesHeld(latchCount, latchFrame, state, published)) {
                 stereoLatched = want;
                 latchCount = 0;
                 transitionBlink();
@@ -2252,7 +2254,7 @@ private:
         // hysteresis (lesson 71): in after 3 frames of cutscene, out after 8 without.
         const bool cinemaWant = stereoLatched && published && (state.scene == DK64VR_SCENE_CUTSCENE) && (int(setting("cutscenes")) == 0);
         if (cinemaWant != cinemaActive) {
-            if (++cinemaLatchCount >= (cinemaWant ? 3u : 8u)) {
+            if ((++cinemaLatchCount >= (cinemaWant ? 3u : 8u)) && gameFramesHeld(cinemaLatchCount, cinemaLatchFrame, state, published)) {
                 cinemaActive = cinemaWant;
                 cinemaLatchCount = 0;
                 cinemaAnchored = false;
@@ -2264,6 +2266,16 @@ private:
         else {
             cinemaLatchCount = 0;
         }
+    }
+
+    // A latch (count in headset frames, just incremented) has also seen its change on a second
+    // game frame: the game frame it started on is remembered on the first count. Without game
+    // state there are no game frames to wait for.
+    static bool gameFramesHeld(uint32_t count, uint32_t &startFrame, const dk64vr_game_state &state, bool published) {
+        if (count == 1) {
+            startFrame = state.frame;
+        }
+        return !published || (state.frame != startFrame);
     }
 
     static bool sceneHolds(int32_t scene) {
@@ -2298,7 +2310,7 @@ private:
 
         if (frozen) {
             if (live && !hold && !menuPanel) {
-                if (++freezeLiveCount >= 2) {
+                if ((++freezeLiveCount >= 2) && gameFramesHeld(freezeLiveCount, freezeLiveFrame, state, published)) {
                     frozen = false;
                     pausePanel = false;
                     pauseCount = 0;
@@ -2314,7 +2326,7 @@ private:
         // The pause menu's panel, latched both ways.
         const bool pauseWant = frozen && published && (state.scene == DK64VR_SCENE_PAUSE);
         if (pauseWant != pausePanel) {
-            if (++pauseCount >= 6) {
+            if ((++pauseCount >= 6) && gameFramesHeld(pauseCount, pauseFrame, state, published)) {
                 pausePanel = pauseWant;
                 pauseCount = 0;
                 dk64vr_logf("pause panel: %s", pausePanel ? "on" : "off");
@@ -4441,6 +4453,7 @@ private:
     bool playerExtentLogged = false;
     uint32_t gameplayFrames = 0;
     uint32_t latchCount = 0;
+    uint32_t latchFrame = 0;            // the game frame latchCount started on
     int32_t lastScene = DK64VR_SCENE_UNKNOWN;
 
     bool dumpDue = false;
@@ -4481,6 +4494,7 @@ private:
     bool pausePanel = false;      // the pause menu's panel over the frozen world
     bool menuPanel = false;       // a recomp menu's panel over the frozen world
     uint32_t freezeLiveCount = 0, pauseCount = 0;
+    uint32_t freezeLiveFrame = 0, pauseFrame = 0;   // the game frames those counts started on
     bool haveFrozenViews = false;
     XrCompositionLayerProjectionView frozenViews[2] = { { XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW }, { XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW } };
     float fadeAlpha = 0.0f, fadeTarget = 0.0f;
@@ -4488,6 +4502,7 @@ private:
     bool cinemaAnchored = false;
     float cinemaLoggedTop = -1.0f, cinemaLoggedViewport = -1.0f;
     uint32_t cinemaLatchCount = 0;
+    uint32_t cinemaLatchFrame = 0;      // the game frame cinemaLatchCount started on
     Pose cinemaScreen;
     Pose cinemaHudPose;
     float cinemaHudSize[2] = { 3.6f, 2.7f };
