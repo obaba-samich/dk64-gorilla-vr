@@ -1537,7 +1537,11 @@ void vr_gorilla_pre_frame(void) {
         }
         // swimming at the surface keeps the head just above the water, so count a body that's
         // in it up to the eyes too, and only paddle along the surface then
-        vr_surface_swim = has_water && head_y >= water_y && vr_loco.body.y < water_y;
+        // (only while the game itself has the Kong swimming, 78 / 79: by depth alone, wading
+        // through shallow water, or a hop over it, counted, with no gravity and the game's own
+        // walking skipped, so the Kong floated over the shallows)
+        vr_surface_swim = has_water && head_y >= water_y && vr_loco.body.y < water_y
+            && (player->control_state == 78 || player->control_state == 79);
         if (has_water && (head_y < water_y || vr_surface_swim)) {
             in.mode = GTL_MODE_WATER;
             in.external_flight = 0;
