@@ -1109,6 +1109,10 @@ static s32 vr_is_barrel(s32 type) {
         case ACTOR_BONUS_BARREL_HELM:
         case ACTOR_BONUS_TRAINING:
         case ACTOR_CANNON_BARREL:
+        case ACTOR_CANNON:             // the blast barrels that don't move (launchBarrelUpdate)
+        case ACTOR_RAMBI_CRATE:        // and the transform crates
+        case ACTOR_CRATE_ENGUARDE:
+        case ACTOR_CRATE_ENGUARDE_0:
         case ACTOR_MINI_MONKEY_BARREL:
         case ACTOR_HUNKY_CHUNKY_BARREL:
         case ACTOR_HUNKY_CHUNKY_BARREL_DOGADON:
