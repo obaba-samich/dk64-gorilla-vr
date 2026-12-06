@@ -57,7 +57,7 @@ dumps and logs) · ⬜ not checked yet · ❌ known broken / not implemented
 | Warp sweep with rowing (D41) | 🧪 | 3 runs: 5, 6, 9 and 11 places with arm locomotion driving, 50 throws; 2 crashes (heap: heapFreeDeferred in the resource list, and an animation load) right as a map's intro cutscene began after a warp; also seen once with no warp. Not tied to arm locomotion yet (one run with it off had no crash; too few). A crash in the first headset session predates this work. The crash report is in the log now |
 | Tag Anywhere swap under stress (D43) | 🧪 | forced swaps every 15 s during warp tours: 3 of 4 runs crashed before, 0 of 2 after (40 warps, 14 swaps) |
 | Trees: the game lets go, grips hold (D44) | 🧪 | the rowing ran into a tree (state 13) and the let-go fired; holding with grips only unit tested |
-| Bodies into barrels (D47) | 🧪 | `diag_barrel`: DK Isles' Tag Barrel took the body (Kong at its centre, barrel state 1); training/bonus barrels not reached |
+| Bodies into barrels (D47, D48) | 🧪 | `diag_barrel`: Tag Barrels took the body in 10 maps (DK Isles, Japes, Factory, Galleon, Fungi, Caves, Helm and lobbies); Helm and Castle lobby bonus barrels and a Training Grounds barrel loaded their games, and the body no longer walks straight back in after; Aztec's Strong Kong barrel transformed DK and let go; Baboon Blast's first barrel counts as a barrel. Barrels on ledges not walked into (the test walks straight in) |
 | Left eye mirrored on the monitor (D39) | 🧪 | starts (`mirror: left eye on the desktop window`), clean exit; the window itself not looked at |
 | Head moves inside the body (D37) | ✅ unit test | head bobbing leaves the body still; crouching puts the hands on the floor |
 | Real floor from the STAGE space, world sized to your eye height (D34) | 🧪 | `floor: tracked, eyes 1.62 m above it`; scale 12.9 units/m for DK |
@@ -67,21 +67,23 @@ dumps and logs) · ⬜ not checked yet · ❌ known broken / not implemented
 | Hands let go of ledge sides | 🧪 | 123 contacts in 2 minutes instead of 2 (D29) |
 | Climbing a ledge / step by pulling down | ⬜ | wall contacts from floor-height steps; not exercised by the synthetic hands |
 | Flat walls stop the body | ⬜ | relies on the game's wall pass |
-| Swimming by the swimming motion (D47) | 🧪 | `diag_swim`, no grips: speed builds to the 6.5 m/s cap and glides; unit tests for breaststroke, push down, glide, cap, averaging, look, grip mode |
-| Fixed standing height, head kept over the floor (D47) | 🧪 | `height_offset = -2`: `head: kept 0.15 m over the floor` |
+| Swimming by the swimming motion (D47, D48) | 🧪 | `diag_swim`, no grips: speed builds to the 6.5 m/s cap and glides; into a wall the speed drops to what slides along it (D48); grips on: the same; Swim strength 0.2 with the smallest settings doesn't move (in the inbox). Unit tests for breaststroke, push down, glide, cap, averaging, look, grip mode, a stroke ending out of the water |
+| Fixed standing height, head kept over the floor (D47, D48) | 🧪 | `diag_height`: 7 recentres on tiptoe and crouched, origin always 1.55 m over the floor; eyes never under 0.15 m over the game floor in play (the hands on the floor hold you up first); the limit is measured under the eyes (D48) |
 | Slippery surfaces (Caves ice, slides) | ⬜ | surface 0xC slips (D20); not reached in the sim |
 | Snap turn in first person | 🧪 | `diag_turn_stick`: turns every 8 s while rowing, no hand drag or false throws |
 | Recentre with a hand held | ⬜ | hands reset on a head jump over 35 cm (D25); needs a real recentre |
 | Head walking doesn't stop gravity / jumps | ⬜ | fixed by reading the code (D23); only a moving real head shows it |
 | Climbing mode (vines, trees, ladders, ledges) | ⬜ | behaviour-based (D24); the sim's rowing never hangs on anything |
 | Per-Kong bodies | ⬜ | table in place, only DK tested |
-| The Kong's own arms (`real_arms`, D46, off) | ❌ | bone table for all five Kongs; sim eye dumps don't show the arms yet; no crash swapping through all five |
+| The Kong's own arms (`real_arms`, D46, off) | ❌ | they draw (eye dumps while climbing, D48), posed wrist within 3 units of the hand; about twice as thick as the box arms and flat in colour, a sliver of the tie left; off until that's sorted |
 | Haptics on contact | ⬜ | sent; Monado has no haptics |
 | Wrist HUD | ⬜ | placed on the off hand's aim pose; the sim's hands have no real pose |
 | Immersive cutscenes (default): stereo, look all round, no letterbox bars | 🧪 | intro cutscene, eye dump with the view turned 150°: the level is drawn behind the camera (2026-11-26) |
 | Shop cutscenes through the Kong's eyes, right stick click to switch (D36) | 🧪 | warp tour: Cranky's and Funky's start in first person and go back after; eye dumps of Funky's entrance from DK's eyes. The click itself is untested (the sim has no stick click) |
 | Cutscene TV room (option), arcade room | ⬜ | layers submitted; Monado's null compositor shows nothing, eye dumps don't include quads |
 | Control modes (arms / third person / barrel) | 🧪 | `[vr-loco] mode` lines: arms on DK Isles; the others need the maps |
+| Hands paused under a recomp menu (D48) | 🧪 | `diag_menu_every = 4` mid-swim and inside a Tag Barrel: 16 opens and closes, mode 0 while open, the Kong doesn't move |
+| Grip climbing ends at the climbable (D48) | 🧪 | `diag_climb`: no more climbing on into the sky (+1945 before); the scripted grips drop off DK Isles' leaning trunk near +120 |
 
 ## Abilities
 
@@ -128,6 +130,11 @@ with each build. Results go here, per level:
 | K. Rool | ⬜ | ⬜ | five phases | |
 
 ## Climb and swim checks (headless)
+- Faster runs: `XRT_COMPOSITOR_NULL_FPS=72` (Monado's null compositor defaults to 20 Hz, which
+  held the game to about 16 frames a second). Position-only tests (warps, barrels, height) can
+  also run the game faster with a local, uncommitted runtime knob (DK64_TEST_SPEED); scripted
+  hand motion is timed in real seconds, so motion tests stay at normal speed.
+- `diag_menu_at` + `diag_menu_every`: the recomp menu opens and closes every few seconds.
 - `diag_climb = 180` (after `diag_gorilla`): each map, the Kong is put by the nearest climbable and
   climbs hand over hand with the grips. Look for `diag climb: y ... holding 1` going up.
 - `diag_swim = 150` (after `diag_gorilla`): finds deep water near the start, drops in and

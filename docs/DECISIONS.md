@@ -468,3 +468,31 @@ panel and the world sometimes took a second.
   log lines now say how long after the scene change they came.
 Not checked: any of it in the headset; bonus and training barrels taking the body (none spawned
 in the simulator's reach).
+
+### D48. Bug pass on D47 before the headset (no new features)
+Asked for: bugs only, nothing that changes how D47 is meant to feel. Found headless (Monado
+simulator, new test aids `diag_height`, `diag_menu_every`, training barrels in `diag_barrel`):
+- Swimming: a stroke stayed open out of the water and steered the next swim's first stroke;
+  at the surface the dropped upward move kept its speed (up to 1.6 m/s, out of sight), which
+  lifted you when you dived; the game's walls never took away the speed that went into them
+  (6.5 m/s kept while pinned to a wall). Fixed; throws already had the wall rule.
+- Height: the head-over-floor limit was measured under the play space's centre, up to 1.8 m
+  from the eyes once you walk. Measured under the eyes now. The standing height held at 1.55 m
+  over the floor through every recentre (on tiptoe, crouched).
+- Barrels: a barrel passing the Kong through state 67 was forgotten (Galleon lobby: a Z press
+  inside it); barrels the game puts you in (Baboon Blast's first) read as a frozen hang; bonus and
+  training barrels held the Kong and never started their game (they wait for their own half of
+  the collision, phase 4, now handed over in tagBarrelCheckPlayerCollision); after their game the
+  body walked straight back in; "barrel near" logged two barrels every frame. All fixed;
+  headless the Helm lobby bonus barrel and a Training Grounds barrel load their games.
+- Menus: the hands moved the Kong under a recomp menu (the game runs on under it). They count
+  as not live while it has the input.
+- Climbing: grips held anywhere near where the climb began, at any height (+1945 units over a
+  DK Isles tree). A new grip must be on the climbable (40 units of it mid-climb).
+- Real arms (still off): they do draw (D46's dumps had the hands out of view), but the folded
+  body made streaks across the view. It folds behind the shoulders now; the arms are drawn about
+  twice as thick as the box arms (the reach scaling is uniform) and flat in colour.
+- Tests: the simulator ran at 20 Hz, the game at about 16 frames a second. Test runs use
+  `XRT_COMPOSITOR_NULL_FPS=72` (or 240), and position-only tests can run the game faster with a
+  local runtime knob (not committed: it's in the N64ModernRuntime submodule).
+Left alone (judgment calls, in the vault inbox): see the D48 notes there.
