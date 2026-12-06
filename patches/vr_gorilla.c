@@ -1608,7 +1608,9 @@ void vr_gorilla_pre_frame(void) {
     if (vr_hands.diag_climb == 2 && !vr_in_water && vr_diag_swim_scan >= 0 && vr_tag_settled > 30) {
         // diagnostics (diag_swim): look around for deep water, a few spots a frame, and drop in
         s32 i;
-        for (i = 0; i < 8 && vr_diag_swim_scan >= 0; i++, vr_diag_swim_scan++) {
+        // (-1 ends the scan: it's checked before the next spot is counted, or the loop's own
+        // count turned it back into 0 and the scan carried on dropping the Kong elsewhere)
+        for (i = 0; i < 8 && vr_diag_swim_scan >= 0; i++) {
             s32 ring = 1 + vr_diag_swim_scan / 16, k = vr_diag_swim_scan % 16;
             f32 a = (f32)k * (VR_TWO_PI / 16.0f), r = (f32)ring * 60.0f;
             f32 x = player->x_position + vr_sin(a) * r, z = player->z_position + vr_cos(a) * r;
@@ -1624,16 +1626,18 @@ void vr_gorilla_pre_frame(void) {
             } else if (ring > 40) {
                 recomp_printf("[vr-loco] diag swim: no deep water within %.0f units\n", r);
                 vr_diag_swim_scan = -1;
+            } else {
+                vr_diag_swim_scan++;
             }
         }
     }
     if (vr_in_water) {
         vr_fly_end("water");
         if ((vr_frame % 30) == 0) {
-            recomp_printf("[vr-loco] swimming: at %.0f %.0f %.0f, speed %.1f m/s (state %d)\n", player->x_position,
+            recomp_printf("[vr-loco] swimming: at %.0f %.0f %.0f, speed %.1f m/s, up %.1f m/s (state %d)\n", player->x_position,
                 player->y_position, player->z_position,
                 vr_sqrt(vr_loco.velocity.x * vr_loco.velocity.x + vr_loco.velocity.z * vr_loco.velocity.z) / vr_ws,
-                player->control_state);
+                vr_loco.velocity.y / vr_ws, player->control_state);
         }
     }
     if (vr_flying) {
