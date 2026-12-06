@@ -134,6 +134,10 @@ with each build. Results go here, per level:
   breaststrokes with the grips closed on the pull. Look for `swimming: ... speed` lines. The warp
   tour's first warp comes only after `diag_warp_tour` seconds, so with the tour off it swims in
   DK Isles' water.
+- `diag_height = 120` (after `diag_gorilla`): a scripted head walks 1.8 m off, crouches to the
+  floor, recentres on tiptoe and half crouched, over and over (the simulator's head never moves
+  otherwise). Look for `diag height: ... origin 1.55 m over the floor` (the same every recentre),
+  `eyes ... over the game floor` never under 0.15, and the game's `floor under the eyes` lines.
 - `diag_barrel = 120` (after `diag_gorilla`): looks for an open barrel (sweeping rings round the
   start, barrels spawn within ~550 units), stands 30 units off it and walks the body in. Look for
   `body in a barrel` and `in a barrel: ... it took us`.

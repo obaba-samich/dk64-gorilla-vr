@@ -1819,6 +1819,15 @@ void vr_gorilla_post_frame(void) {
                 && vr_body.head[1] > fy) {
                 vr_body.eye_floor_gap = vr_body.head[1] - fy;
             }
+            if (vr_hands.diag_climb == 4 && (vr_frame % 30) == 0) {
+                // diag_height: the floor right under the eyes and under the play space's centre
+                f32 fe = -1.0f, fc = -1.0f;
+                vr_floor_at(player, player->x_position, player->z_position, vr_body.head[1] + 5.0f, &fe);
+                vr_floor_at(player, vr_body.head[0], vr_body.head[2], vr_body.head[1] + 5.0f, &fc);
+                recomp_printf("[vr-loco] diag height: standing eyes %.0f, floor under the eyes %.0f, under the play centre %.0f (%.0f away), gap %.0f\n",
+                    vr_body.head[1], fe, fc, vr_sqrt((player->x_position - vr_body.head[0]) * (player->x_position - vr_body.head[0])
+                        + (player->z_position - vr_body.head[2]) * (player->z_position - vr_body.head[2])), vr_body.eye_floor_gap);
+            }
         }
         vr_body.yaw = vr_yaw;
         vr_body.world_scale = vr_ws;

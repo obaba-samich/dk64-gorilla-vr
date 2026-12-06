@@ -2030,7 +2030,7 @@ private:
         // Eye poses relative to the head: from the runtime's views (IPD is never a constant),
         // except when it has none at all.
         Pose eyeFromHead[2];
-        const Pose headPose = headValid ? fromXr(head.pose) : Pose();
+        Pose headPose = headValid ? fromXr(head.pose) : Pose();
         if (synthetic) {
             // A synthetic head looks straight ahead with level eyes the runtime's distance apart.
             float ipd = 0.063f;
@@ -2051,6 +2051,10 @@ private:
             logOnce(ipdFallback, "no eye poses from the runtime; a synthetic head with eyes 63 mm apart");
             eyeFromHead[0].p = { -0.0315f, 0.0f, 0.0f };
             eyeFromHead[1].p = { 0.0315f, 0.0f, 0.0f };
+        }
+        if (headValid && !synthetic) {
+            // after the eyes are taken relative to the real head, so they move with the scripted one
+            diagHeightHead(headPose);
         }
 
         if (!ipdLogged && viewsValid && headValid) {
@@ -2124,6 +2128,12 @@ private:
                             dk64vr_logf("head: kept %.2f m over the floor (crouched %.2f m)", HeadRadiusM, -lowest);
                         }
                     }
+                }
+                if (diagHeightOn && (displayS - diagHeightLogS >= 1.0)) {
+                    diagHeightLogS = displayS;
+                    dk64vr_logf("diag height: head %.2f m from the standing point, origin %.2f m over the floor, eyes %.2f m over the game floor",
+                        headInOrigin.p.y, floorTracked ? origin.p.y - floorLocalY : -1.0f,
+                        (lb.active && (lb.eye_floor_gap > 0.0f) && (lb.world_scale > 0.0f)) ? lb.eye_floor_gap / lb.world_scale + headInOrigin.p.y : -1.0f);
                 }
             }
         }
@@ -2643,6 +2653,50 @@ private:
         h.valid = 1;
     }
 
+    // Diagnostic head (diag_height, after diag_gorilla's rowing): a 30 s routine, over and over,
+    // added to the tracked head: walk 1.8 m off, crouch to the floor, stand, recentre on tiptoe,
+    // crouch elsewhere, recentre half crouched, crouch, stand. The simulator's head never moves,
+    // so this is the only way the standing height and the head over the floor get tried headless.
+    void diagHeightHead(Pose &head) {
+        diagHeightOn = false;
+        if (!(setting("diag_height") > 0.0) || !stereoLatched || (diagGorillaStartS == 0.0)) {
+            return;
+        }
+        const double t = displayS - diagGorillaStartS - setting("diag_gorilla");
+        if ((t < 0.0) || (t >= setting("diag_height"))) {
+            return;
+        }
+        diagHeightOn = true;
+        struct Key {
+            float t, x, y, z;
+        };
+        static const Key keys[] = {
+            { 0.0f, 0.0f, 0.0f, 0.0f },    { 5.0f, 0.8f, 0.0f, -1.6f },    { 6.0f, 0.8f, 0.0f, -1.6f },
+            { 9.0f, 0.8f, -1.4f, -1.6f },  { 10.0f, 0.8f, -1.4f, -1.6f },  { 12.0f, 0.8f, 0.25f, -1.6f },
+            { 13.0f, 0.8f, 0.25f, -1.6f }, { 16.0f, -0.4f, -1.5f, -0.4f }, { 18.0f, -0.4f, -1.5f, -0.4f },
+            { 19.0f, -0.4f, -0.7f, -0.4f }, { 20.0f, -0.4f, -0.7f, -0.4f }, { 23.0f, 0.5f, -1.55f, 0.9f },
+            { 26.0f, 0.5f, 0.0f, 0.9f },   { 30.0f, 0.0f, 0.0f, 0.0f },
+        };
+        const float c = float(std::fmod(t, 30.0));
+        Vec3 off { 0.0f, 0.0f, 0.0f };
+        for (size_t i = 0; i + 1 < sizeof(keys) / sizeof(keys[0]); i++) {
+            if ((c >= keys[i].t) && (c < keys[i + 1].t)) {
+                const float u = (c - keys[i].t) / (keys[i + 1].t - keys[i].t);
+                off = { keys[i].x + (keys[i + 1].x - keys[i].x) * u, keys[i].y + (keys[i + 1].y - keys[i].y) * u,
+                    keys[i].z + (keys[i + 1].z - keys[i].z) * u };
+                break;
+            }
+        }
+        head.p = { head.p.x + off.x, head.p.y + off.y, head.p.z + off.z };
+        // recentre on tiptoe (12.5 s) and half crouched (19.5 s)
+        const int slot = int(t / 30.0) * 2 + ((c >= 19.5f) ? 2 : ((c >= 12.5f) ? 1 : 0));
+        if ((slot != diagHeightRecentred) && ((c >= 12.5f && c < 13.0f) || (c >= 19.5f && c < 20.0f))) {
+            diagHeightRecentred = slot;
+            recentrePending = true;
+            dk64vr_logf("diag height: recentre with the head %.2f m up, %.2f %.2f m out", off.y, off.x, off.z);
+        }
+    }
+
     // Diagnostic gestures (diag_gestures, after diag_gorilla's rowing): a fixed 10 s routine of
     // punch, gun draw, two shots, holster, orange throw, double punch, so each one shows up in
     // the [vr-gesture] log. Writes positions, grips and triggers; velocities follow from them.
@@ -2773,6 +2827,17 @@ private:
             if ((t >= 0.0) && (t < setting("diag_barrel"))) {
                 h.diag_climb = 3;   // the game side: walk the body into the nearest open barrel
             }
+        }
+        if (diagHeightOn && !diagClimb) {
+            // the hands go with the scripted head (hanging a little in front), so crouching to
+            // the floor puts them on it as a person's would
+            for (int i = 0; i < 2; i++) {
+                h.hand[i][0] = h.head[0] + (i == 0 ? -0.25f : 0.25f);
+                h.hand[i][1] = h.head[1] - 0.35f;
+                h.hand[i][2] = h.head[2] - 0.3f;
+            }
+            h.valid = 1;
+            h.diag_climb = 4;   // the game side logs the floor under the eyes
         }
         bool diagGestures = false;
         if ((setting("diag_gestures") > 0.0) && stereoLatched) {
@@ -4264,6 +4329,9 @@ private:
     float standingEyeM = 0.0f;           // calibrated standing eye height over the floor
     bool standingEyeCalibrated = false;
     bool headFloorLogged = false;
+    bool diagHeightOn = false;          // diag_height is moving the head this frame
+    double diagHeightLogS = 0.0;
+    int diagHeightRecentred = -1;
     static constexpr float HeadRadiusM = 0.15f;   // GorillaLocomotion's head collider
     float standingEyeHeight() const {
         return standingEyeCalibrated ? standingEyeM : float(setting("standing_eye_height"));
