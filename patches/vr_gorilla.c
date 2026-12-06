@@ -1496,6 +1496,11 @@ void vr_gorilla_pre_frame(void) {
         // Swimming, the same for the game's walls (the core only sees floors): a stroke into a
         // wall kept its full speed, pinned you there, and shot you along it once it gave way
         vr_lose_speed_into_walls(before, vr_swim_expect);
+        if (!vr_surface_swim && before.y - vr_swim_expect.y < -0.25f && vr_loco.velocity.y > 0.0f) {
+            // and its roofs (the core doesn't see ceilings): a stroke up into a tunnel's roof kept
+            // its upward speed out of sight while the game held the Kong under it
+            vr_loco.velocity.y = 0.0f;
+        }
     }
     vr_swim_expect_valid = 0;
     if (vr_flying) {
