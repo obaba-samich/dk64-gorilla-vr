@@ -1636,6 +1636,11 @@ void vr_gorilla_pre_frame(void) {
         // still dives)
         vr_disp.y = 0.0f;
         vr_loco.body.y = before.y;
+        // and the speed upwards that move came from goes too: kept, it built up out of sight
+        // with every stroke along the surface and pushed you back up when you dived
+        if (vr_loco.velocity.y > 0.0f) {
+            vr_loco.velocity.y = 0.0f;
+        }
     }
     vr_drive = vr_body_mode == VR_BODY_ARMS && (vr_loco.hand[0].touching || vr_loco.hand[1].touching
         || vr_in_water || vr_flying || (vr_disp.x * vr_disp.x + vr_disp.z * vr_disp.z) > 0.0001f);
