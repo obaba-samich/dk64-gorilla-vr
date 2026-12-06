@@ -1759,9 +1759,10 @@ void vr_gorilla_pre_frame(void) {
     vr_disp.x = vr_loco.body.x - before.x;
     vr_disp.y = vr_loco.body.y - before.y;
     vr_disp.z = vr_loco.body.z - before.z;
-    if (vr_in_water && vr_surface_swim && vr_disp.y > 0.0f) {
+    if (vr_in_water && vr_surface_swim && vr_disp.y > 0.0f && !vr_loco.hand[0].touching && !vr_loco.hand[1].touching) {
         // at the surface the game keeps the player afloat; paddling only moves along it (down
-        // still dives)
+        // still dives). A hand pushing down on something (the bank, a rock) still lifts you:
+        // that's the way out of the water
         vr_disp.y = 0.0f;
         vr_loco.body.y = before.y;
         // and the speed upwards that move came from goes too: kept, it built up out of sight
