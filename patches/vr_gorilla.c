@@ -449,6 +449,7 @@ static s32 vr_state_carrying(u8 st) {
 
 static Actor *vr_barrel_inside;   // the Tag Barrel the body went into (until the Kong is out again)
 static s32 vr_barrel_map = -1;     // the map it was in
+static Actor *vr_barrel_left;     // the barrel the Kong just came out of: no way back in until clear of it
 
 static s32 vr_is_barrel(s32 type);
 
@@ -458,6 +459,9 @@ static s32 vr_in_tag_barrel(Actor *player) {
     // state but 66: some barrels pass the Kong through 67 on the way in (Galleon's lobby, headless),
     // which forgot the barrel, so the Kong sat in it as if climbing and got a let-go Z press.
     if (current_map != vr_barrel_map || (vr_barrel_hold == 0 && (st == VR_STATE_NORMAL || st == VR_STATE_AIR))) {
+        if (vr_barrel_inside != NULL && current_map == vr_barrel_map) {
+            vr_barrel_left = vr_barrel_inside;
+        }
         vr_barrel_inside = NULL;
     }
     if (st == 66 && vr_barrel_inside == NULL) {
@@ -1142,6 +1146,16 @@ static void vr_body_barrels(Actor *player) {
             // got a barrel to take them)
             if (a->control_state == 0x14 || a->unk132 != 1) {
                 continue;
+            }
+            if (a == vr_barrel_left) {
+                // just came out of it (a bonus or training game puts you back in it, then lets you
+                // out where you stand): in the game that's no jump, so no way back in; here the body
+                // still touching it walked straight back in, game after game. Clear of it first.
+                f32 clear = 16.0f + vr_params.body_radius + 10.0f;
+                if (d2 < clear * clear && current_map == vr_barrel_map) {
+                    continue;
+                }
+                vr_barrel_left = NULL;
             }
             // Gorilla Tag: your body goes in, like walking or swinging into it (hands don't). A
             // barrel's position is about 40 units over the ground it sits on (a Tag Barrel in DK
