@@ -1078,8 +1078,8 @@ static void vr_body_barrels(Actor *player) {
     }
     {
         Actor *nearest = NULL;
-        f32 nearest_d2 = 1e12f;
-        Actor *closest = NULL;     // the nearest barrel of any kind, for the log
+        f32 nearest_d2 = 1e12f, nearest_key = 1e12f;
+        Actor *closest = NULL;    // the nearest barrel of any kind, for the log
         f32 closest_d2 = 1e12f, closest_dy = 0.0f;
         for (i = 0; i < n; i++) {
             Actor *a = actor_list[i];
@@ -1091,9 +1091,15 @@ static void vr_body_barrels(Actor *player) {
             dz = player->z_position - a->z_position;
             dy = player->y_position - a->y_position;
             d2 = dx * dx + dz * dz;
-            if (d2 < nearest_d2 && a->control_state != 0x14 && a->unk132 == 1) {
-                nearest = a;
-                nearest_d2 = d2;
+            if (a->control_state != 0x14 && a->unk132 == 1) {
+                // (for diag_barrel) the nearest open barrel, any other kind before a Tag Barrel:
+                // inside one the test has nothing to press A with to get out again
+                f32 key = d2 + ((a->unk58 == ACTOR_TAG_BARREL || a->unk58 == 136 || a->unk58 == 137) ? 1e9f : 0.0f);
+                if (key < nearest_key) {
+                    nearest = a;
+                    nearest_d2 = d2;
+                    nearest_key = key;
+                }
             }
             if (d2 < closest_d2) {
                 closest = a;
