@@ -452,6 +452,7 @@ static s32 vr_state_carrying(u8 st) {
 static Actor *vr_barrel_inside;   // the Tag Barrel the body went into (until the Kong is out again)
 static s32 vr_barrel_map = -1;     // the map it was in
 static Actor *vr_barrel_left;     // the barrel the Kong just came out of: no way back in until clear of it
+static s32 vr_seen_map = -1;       // the map the last frame was in
 
 static s32 vr_is_barrel(s32 type);
 
@@ -460,7 +461,10 @@ static s32 vr_in_tag_barrel(Actor *player) {
     // Out again once the Kong is back on its feet or in the air, or in another map. Not on any
     // state but 66: some barrels pass the Kong through 67 on the way in (Galleon's lobby, headless),
     // which forgot the barrel, so the Kong sat in it as if climbing and got a let-go Z press.
-    if (current_map != vr_barrel_map || (vr_barrel_hold == 0 && (st == VR_STATE_NORMAL || st == VR_STATE_AIR))) {
+    // Swimming (78, 79) or on a vine (87, 88, 99) is out too: left into water, the barrel was
+    // remembered and the next frozen hang in that map read as being in it.
+    if (current_map != vr_barrel_map || (vr_barrel_hold == 0 && (st == VR_STATE_NORMAL || st == VR_STATE_AIR
+        || st == 78 || st == 79 || st == 87 || st == 88 || st == 99))) {
         if (vr_barrel_inside != NULL && current_map == vr_barrel_map) {
             vr_barrel_left = vr_barrel_inside;
         }
@@ -1381,6 +1385,14 @@ void vr_gorilla_pre_frame(void) {
     }
     recomp_vr_get_hands(&vr_hands);
     player = character_change_array[0].playerPointer;
+    if (current_map != vr_seen_map) {
+        // A new map (or the same one loaded again after a bonus game): barrels remembered from
+        // before are other actors now, or none. This runs on frames the arms don't (a bonus
+        // game's first-person or cart map), which left them remembered for the way back.
+        vr_seen_map = current_map;
+        vr_barrel_inside = NULL;
+        vr_barrel_left = NULL;
+    }
     vr_test_requests(player);
     vr_update_pov(player);
     vr_gst_out.hold = 0;
