@@ -131,16 +131,19 @@ static void history_push(gtl_state *s, const gtl_params *p, gtl_vec3 v) {
         gtl_vec3 keep[GTL_HISTORY_MAX];
         int i, m = s->history_count;
         for (i = 0; i < n; i++) {
-            keep[n - 1 - i] = s->history[(s->history_head - i + m) % m];
+            keep[n - 1 - i] = s->history[(s->history_head - 1 - i + 2 * m) % m];
         }
         for (i = 0; i < n; i++) {
             s->history[i] = keep[i];
         }
         s->history_count = n;
-        s->history_head = n - 1;
+        s->history_head = 0;
     }
-    s->history_head = (s->history_head + 1) % n;
+    /* history_head is the next slot to write: from a reset (head 0) the samples fill slots
+     * 0..count-1, the ones gtl_history_velocity averages. (Writing one slot on left the newest
+     * sample out of the average and a stale one from before the reset in.) */
     s->history[s->history_head] = v;
+    s->history_head = (s->history_head + 1) % n;
     if (s->history_count < n) {
         s->history_count++;
     }
@@ -364,6 +367,7 @@ void gtl_step(gtl_state *s, const gtl_params *p, const gtl_world *w, const gtl_i
         s->last_head = in->head;
         s->velocity = v3(0, 0, 0);
         s->history_count = 0;
+        s->history_head = 0;
         s->has_last_end = 0;
         for (h = 0; h < 2; h++) {
             s->hand[h].pos = hand_target(w, p, s, in, h);
