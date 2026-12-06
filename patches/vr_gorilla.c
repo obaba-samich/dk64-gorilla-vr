@@ -2530,11 +2530,22 @@ Mtx *vr_gorilla_pose_body(Actor *actor, Mtx *bones, s32 count) {
             }
         }
     }
-    // everything else folds into the eyes; without arms (a Kong not in the table), all of it
-    for (i = 0; i < count; i++) {
-        if (!ok || !posed[i]) {
-            guMtxL2F(m, &bones[i]);
-            vr_bone_fold(m, &out[i], eye);
+    // Everything else folds away; without arms (a Kong not in the table), all of it, into the
+    // eyes. With the arms out, not into the eyes: the model's triangles that join the arms to the
+    // body (the tie, the shoulders) then ran from the camera itself to the arms, streaks right
+    // across the view (eye dumps, DK Isles). They fold to a point between the shoulders, a little
+    // behind them, where what joins the arms on stays short and out of sight.
+    {
+        gtl_vec3 fold = eye;
+        if (ok) {
+            fold = vr_v3add(vr_v3mul(vr_v3add(vr_arm_shoulder(0, right), vr_arm_shoulder(1, right)), 0.5f),
+                vr_v3add(vr_v3mul(fwd, -0.08f * vr_ws), vr_v3(0.0f, -0.05f * vr_ws, 0.0f)));
+        }
+        for (i = 0; i < count; i++) {
+            if (!ok || !posed[i]) {
+                guMtxL2F(m, &bones[i]);
+                vr_bone_fold(m, &out[i], fold);
+            }
         }
     }
     if (ok) {
