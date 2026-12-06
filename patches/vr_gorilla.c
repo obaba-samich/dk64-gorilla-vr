@@ -1405,6 +1405,11 @@ void vr_gorilla_pre_frame(void) {
         vr_grip_held[0] = vr_grip_held[1] = 0;
         vr_grip_climbing = 0;
         vr_swim_expect_valid = 0;
+        // a press the hands queued (B to pick up, Z to let go) runs out here too: it only counted
+        // down while the arms drove, so in a barrel it stayed held the whole time
+        if (vr_extra_frames > 0 && --vr_extra_frames == 0) {
+            vr_extra_press = 0;
+        }
         vr_fly_end("arm locomotion paused");
         if (vr_body_mode == VR_BODY_BARREL && vr_hands.gestures) {
             vr_barrel_assist();
