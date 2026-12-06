@@ -502,6 +502,7 @@ static f32 vr_water_lift;          // eyes raised over the water while swimming 
 static s32 vr_climb_seen;          // frames since the game last held the Kong on something
 static f32 vr_climb_x, vr_climb_z; // where that was
 static s32 vr_grip_climbing;       // a grip holds on there
+static s32 vr_grip_held[2];        // this hand held on last frame
 static s32 vr_tree_cooldown;       // frames before the next let-go press
 #define VR_MAX_TREES 32
 static f32 vr_trees[VR_MAX_TREES][3]; // trunks (ladders, ledges) the game latched onto in this map
@@ -1571,6 +1572,15 @@ void vr_gorilla_pre_frame(void) {
         if ((st == 13 || (st == 66 && vr_barrel_cooldown == 0) || st == 93 || st == 94) && vr_tree_cooldown == 0 && vr_extra_frames == 0) {
             // remember where it latched: a trunk (or ladder, ledge) the grips can hold from now on
             s32 k, known = 0;
+            {
+                // one in the game's own list of climbables needs no trunk: the list knows where
+                // it ends (a trunk has no top, so the grips held on over the tree into the sky)
+                s32 ncl = 0;
+                f32 reach = 16.0f;
+                if (vr_climbable_dist(player->x_position, player->y_position + 20.0f, player->z_position, &ncl, &reach) < reach + 10.0f) {
+                    known = 1;
+                }
+            }
             for (k = 0; k < vr_tree_count; k++) {
                 f32 dx = vr_trees[k][0] - player->x_position, dz = vr_trees[k][2] - player->z_position;
                 if (dx * dx + dz * dz < 15.0f * 15.0f) {
@@ -1619,7 +1629,8 @@ void vr_gorilla_pre_frame(void) {
         if (st == 87 || st == 88 || st == 99) {
             near = 0;   // a vine: the game swings you (see above)
         }
-        if (!near && !vr_scripted && (g0 || g1)) {
+        s32 on[2] = { 0, 0 };   // this hand's grip is on a climbable
+        if (!vr_scripted && (g0 || g1)) {
             // a hand closing on a tree, pole or ladder holds, whenever (Gorilla Tag: grab and
             // climb). The game's own list of climbables first, then trunks it latched onto.
             s32 h, k, ncl = 0;
@@ -1635,7 +1646,11 @@ void vr_gorilla_pre_frame(void) {
                         cbest = d;
                     }
                     if (d < reach + vr_params.hand_radius) {
-                        near = 1;
+                        on[h] = 1;
+                    } else if (vr_grip_climbing && d < 40.0f) {
+                        // mid-climb the body drifts off a leaning trunk (headless: 23-26 units
+                        // off one in DK Isles), as much leeway as the climb always had
+                        on[h] = 1;
                     }
                 }
                 for (k = 0; k < vr_tree_count; k++) {
@@ -1645,14 +1660,26 @@ void vr_gorilla_pre_frame(void) {
                         best = d2;
                     }
                     if (d2 < 24.0f * 24.0f && vr_loco.hand[h].pos.y > vr_trees[k][1] - 15.0f) {
-                        near = 1;
+                        on[h] = 1;
                     }
                 }
             }
-            if (!vr_grip_climbing && (vr_frame % 15) == 0) {
+            if (!near && !vr_grip_climbing && (vr_frame % 15) == 0) {
                 recomp_printf("[vr-loco] grip: nearest climbable %.0f units (%d in map), known trunk %.0f%s\n",
-                    cbest, ncl, vr_sqrt(best), near ? " (holds)" : "");
+                    cbest, ncl, vr_sqrt(best), (on[0] || on[1]) ? " (holds)" : "");
             }
+        }
+        {
+            // Which hands hold: one that's holding keeps its place; one closing anew holds only
+            // on the climbable itself (or anywhere by where the game held the Kong, to start).
+            // Holding on wherever you were near once let you climb on up into the sky over a
+            // tree (headless: +1945 units over DK Isles).
+            s32 hold0 = g0 && (vr_grip_held[0] || on[0] || (near && !vr_grip_climbing));
+            s32 hold1 = g1 && (vr_grip_held[1] || on[1] || (near && !vr_grip_climbing));
+            vr_grip_held[0] = vr_grip_held[1] = 0;
+            near = (hold0 || hold1) && !vr_scripted;
+            g0 = hold0;
+            g1 = hold1;
         }
         if (near && (g0 || g1) && !vr_gun_drawn(player)) {
             if (!vr_grip_climbing) {
@@ -1661,6 +1688,8 @@ void vr_gorilla_pre_frame(void) {
             vr_grip_climbing = 1;
             in.hand_hold[0] = g0;
             in.hand_hold[1] = g1;
+            vr_grip_held[0] = g0;
+            vr_grip_held[1] = g1;
             in.mode = GTL_MODE_AIR_GROUND;
             in.hand_enabled[0] = in.hand_enabled[1] = 1;
             vr_body_mode = VR_BODY_ARMS;       // the hands drive now, not the game's climb
