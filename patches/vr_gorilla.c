@@ -447,11 +447,15 @@ static s32 vr_state_carrying(u8 st) {
     return st >= 70 && st <= 77;
 }
 
-static Actor *vr_barrel_inside;   // the Tag Barrel the body went into (until the Kong leaves 66)
+static Actor *vr_barrel_inside;   // the Tag Barrel the body went into (until the Kong is out again)
+static s32 vr_barrel_map = -1;     // the map it was in
 
 static s32 vr_in_tag_barrel(Actor *player) {
     u8 st = player->control_state;
-    if (st != 66) {
+    // Out again once the Kong is back on its feet or in the air, or in another map. Not on any
+    // state but 66: some barrels pass the Kong through 67 on the way in (Galleon's lobby, headless),
+    // which forgot the barrel, so the Kong sat in it as if climbing and got a let-go Z press.
+    if (current_map != vr_barrel_map || (vr_barrel_hold == 0 && (st == VR_STATE_NORMAL || st == VR_STATE_AIR))) {
         vr_barrel_inside = NULL;
     }
     // 66 is also a frozen hang, so it only counts after the body went into a barrel (headless:
@@ -596,6 +600,9 @@ static s32 vr_should_drive(Actor *player) {
             if (actor_list[i] == vr_barrel_target) {
                 alive = 1;
             }
+        }
+        if (current_map != vr_barrel_map) {
+            alive = 0;   // a bonus barrel's game loaded: another actor may have its address now
         }
         vr_barrel_hold--;
         if ((vr_barrel_hold % 10) == 0 || !alive || vr_in_tag_barrel(player)) {
@@ -1128,6 +1135,7 @@ static void vr_body_barrels(Actor *player) {
                 func_global_asm_80679200(player, a, 0x80, 0, 0, NULL);
                 vr_barrel_target = a;
                 vr_barrel_inside = a;
+                vr_barrel_map = current_map;
                 vr_barrel_hold = 180;
                 vr_barrel_cooldown = 240;
                 vr_fly_end("into a barrel");
