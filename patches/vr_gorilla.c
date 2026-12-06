@@ -313,6 +313,24 @@ static gtl_vec3 vr_fly_expect;     // where the throw put the body, to see the g
 #define VR_FLY_GRAVITY 9.8f        // m/s^2 at the world scale (Gorilla Tag uses Earth's)
 #define VR_FLY_STOP 0.35f          // m/s: on the ground and slower than this, the game takes over
 
+static gtl_vec3 vr_swim_expect;    // where last frame's swimming put the body
+static s32 vr_swim_expect_valid;
+
+// The game's own collision moved the body from where the core left it (expect) to where it is
+// now (at): whatever speed went into that push-back goes, sideways only.
+static void vr_lose_speed_into_walls(gtl_vec3 at, gtl_vec3 expect) {
+    gtl_vec3 *v = &vr_loco.velocity;
+    f32 cx = at.x - expect.x, cz = at.z - expect.z;
+    f32 l = vr_sqrt(cx * cx + cz * cz);
+    if (l > 0.25f) {
+        f32 into = (v->x * cx + v->z * cz) / l;
+        if (into < 0.0f) {
+            v->x -= cx / l * into;
+            v->z -= cz / l * into;
+        }
+    }
+}
+
 static void vr_fly_end(const char *why) {
     if (vr_flying) {
         recomp_printf("[vr-loco] throw over (%s) after %d frames\n", why, vr_fly_frames);
@@ -1284,6 +1302,7 @@ void vr_gorilla_pre_frame(void) {
     if (!vr_should_drive(player)) {
         vr_initialised = 0;
         vr_air_frames = 0;
+        vr_swim_expect_valid = 0;
         vr_fly_end("arm locomotion paused");
         if (vr_body_mode == VR_BODY_BARREL && vr_hands.gestures) {
             vr_barrel_assist();
@@ -1351,21 +1370,19 @@ void vr_gorilla_pre_frame(void) {
         }
     }
 
+    if (vr_swim_expect_valid && !vr_flying) {
+        // Swimming, the same for the game's walls (the core only sees floors): a stroke into a
+        // wall kept its full speed, pinned you there, and shot you along it once it gave way
+        vr_lose_speed_into_walls(before, vr_swim_expect);
+    }
+    vr_swim_expect_valid = 0;
     if (vr_flying) {
         // The game's own collision ran after last frame's throw step (room walls, ceilings,
         // floors our sweep doesn't see). Where it pushed the body back, lose the speed that went
         // that way, so a wall stops you instead of being pushed into forever.
         gtl_vec3 *v = &vr_loco.velocity;
-        f32 cx = before.x - vr_fly_expect.x, cz = before.z - vr_fly_expect.z;
         f32 cy = before.y - vr_fly_expect.y;
-        f32 l = vr_sqrt(cx * cx + cz * cz);
-        if (l > 0.25f) {
-            f32 into = (v->x * cx + v->z * cz) / l;
-            if (into < 0.0f) {
-                v->x -= cx / l * into;
-                v->z -= cz / l * into;
-            }
-        }
+        vr_lose_speed_into_walls(before, vr_fly_expect);
         if ((cy > 0.25f && v->y < 0.0f) || (cy < -0.25f && v->y > 0.0f)) {
             v->y = 0.0f;  // landed on something, or hit a ceiling
         }
@@ -1645,6 +1662,11 @@ void vr_gorilla_pre_frame(void) {
     vr_drive = vr_body_mode == VR_BODY_ARMS && (vr_loco.hand[0].touching || vr_loco.hand[1].touching
         || vr_in_water || vr_flying || (vr_disp.x * vr_disp.x + vr_disp.z * vr_disp.z) > 0.0001f);
     vr_active = 1;
+    if (vr_in_water && vr_drive) {
+        // the movement step puts the body here; next frame shows what the game's walls did to it
+        vr_swim_expect = vr_loco.body;
+        vr_swim_expect_valid = 1;
+    }
 
     if (ev.launched) {
         f32 sp = vr_sqrt(ev.launch_velocity.x * ev.launch_velocity.x + ev.launch_velocity.y * ev.launch_velocity.y
