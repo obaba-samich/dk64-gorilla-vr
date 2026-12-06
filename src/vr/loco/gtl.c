@@ -224,6 +224,32 @@ void gtl_reset(gtl_state *s, gtl_vec3 body_world, const gtl_input *in) {
     s->initialised = 1;
 }
 
+static gtl_vec3 turn_y(gtl_vec3 v, float sn, float cs) {
+    return v3(v.x * cs + v.z * sn, v.y, v.z * cs - v.x * sn);
+}
+
+void gtl_turn(gtl_state *s, float sn, float cs, const gtl_input *in, int release_hands) {
+    int h;
+    s->last_head = turn_y(s->last_head, sn, cs);
+    s->origin = vsub(s->body, s->last_head);
+    for (h = 0; h < 2; h++) {
+        gtl_hand *hand = &s->hand[h];
+        if (release_hands) {
+            hand->pos = s->body;
+            hand->touching = 0;
+            hand->was_touching = 0;
+            hand->slip = 0.0f;
+            hand->surface = 0;
+            hand->normal = v3(0, 1, 0);
+            hand->last_ctrl = in ? in->hand[h] : turn_y(hand->last_ctrl, sn, cs);
+            hand->stroking = 0;
+        } else {
+            hand->pos = vadd(s->body, turn_y(vsub(hand->pos, s->body), sn, cs));
+            hand->last_ctrl = turn_y(hand->last_ctrl, sn, cs);
+        }
+    }
+}
+
 static void place_hand(gtl_state *s, const gtl_params *p, const gtl_world *w, const gtl_input *in,
                        int h, gtl_events *ev, float dt) {
     gtl_hand *hand = &s->hand[h];

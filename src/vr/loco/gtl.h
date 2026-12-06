@@ -155,6 +155,12 @@ void gtl_default_params(gtl_params *p);
 
 /* Put the body at a world position (spawning, loading zones, warps, cutscene end). */
 void gtl_reset(gtl_state *s, gtl_vec3 body_world, const gtl_input *in);
+/* The play space turned about the body (a snap or smooth turn): sn, cs are the sine and cosine
+ * of the turn, so a direction (x, z) becomes (x cs + z sn, z cs - x sn). What the core keeps of
+ * the tracked hands and head turns with it, so the turn moves no hand and reads as no stroke;
+ * the body's velocity and its history stay as they were (they're in the world). A big turn
+ * (release_hands) lets go of the hands and starts them fresh, as gtl_reset does. */
+void gtl_turn(gtl_state *s, float sn, float cs, const gtl_input *in, int release_hands);
 
 void gtl_step(gtl_state *s, const gtl_params *p, const gtl_world *w, const gtl_input *in,
               gtl_events *ev);

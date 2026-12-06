@@ -1407,15 +1407,20 @@ void vr_gorilla_pre_frame(void) {
         vr_build_input(&in, dt);
     }
     {
-        // A snap turn swings the hands round the head, and a recentre moves them all at once;
-        // either would drag a held hand or read as a throw. Start the hands fresh instead.
+        // A recentre moves the hands all at once, which would drag a held hand or read as a
+        // throw: start the hands fresh. A turn swings them round the head: turn what the core
+        // keeps of them with it.
         f32 dx = vr_hands.head[0] - vr_last_head[0], dy = vr_hands.head[1] - vr_last_head[1];
         f32 dz = vr_hands.head[2] - vr_last_head[2];
-        if (vr_initialised && player == vr_player_seen && (turn != 0 || dx * dx + dy * dy + dz * dz > 0.35f * 0.35f)) {
+        if (vr_initialised && player == vr_player_seen && dx * dx + dy * dy + dz * dz > 0.35f * 0.35f) {
             gtl_reset(&vr_loco, vr_feet_to_body(player), &in);
-            if (turn == 0) {
-                recomp_printf("[vr-loco] head jumped %.2f m (recentre), hands reset\n", vr_sqrt(dx * dx + dy * dy + dz * dz));
-            }
+            recomp_printf("[vr-loco] head jumped %.2f m (recentre), hands reset\n", vr_sqrt(dx * dx + dy * dy + dz * dz));
+        } else if (vr_initialised && player == vr_player_seen && turn != 0) {
+            // A turn keeps the body's speed (a throw, a swim's glide) and, for the small steps of
+            // a smooth turn, the hands: resetting every frame of one wiped the speed and stopped
+            // every pull and stroke while the stick was held. A snap turn still lets go.
+            f32 a = -(f32)turn * (VR_PI / 180.0f);
+            gtl_turn(&vr_loco, vr_sin(a), vr_cos(a), &in, turn > 10 || turn < -10);
         }
         vr_last_head[0] = vr_hands.head[0];
         vr_last_head[1] = vr_hands.head[1];
