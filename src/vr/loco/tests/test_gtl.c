@@ -63,6 +63,8 @@ static void rig_step(rig *r, int n, gtl_vec3 dl, gtl_vec3 dr, gtl_vec3 dhead) {
 
 static gtl_vec3 Z3 = { 0, 0, 0 };
 
+static float vlen_test(gtl_vec3 v) { return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z); }
+
 /* Hands held out to the sides at shoulder height, clear of everything. */
 #define HANDS_OUT V(-8, -2, 4), V(8, -2, 4)
 
@@ -540,6 +542,68 @@ static void test_water_motion_push_down_rises(void) {
     CHECK(r.s.velocity.y > 5.0f, "pushing down should lift, vy %f", r.s.velocity.y);
 }
 
+/* Turn the play space by deg about the play origin (the head and hands turn with it, as the game
+ * side's vr_build_input does) and tell the core, as the game side does on a turn. */
+static void rig_turn(rig *r, float deg, int release) {
+    float a = deg * 3.14159265f / 180.0f, sn = sinf(a), cs = cosf(a);
+    int h;
+    r->in.head = V(r->in.head.x * cs + r->in.head.z * sn, r->in.head.y, r->in.head.z * cs - r->in.head.x * sn);
+    for (h = 0; h < 2; h++) {
+        gtl_vec3 v = r->in.hand[h];
+        r->in.hand[h] = V(v.x * cs + v.z * sn, v.y, v.z * cs - v.x * sn);
+    }
+    gtl_turn(&r->s, sn, cs, &r->in, release);
+}
+
+static void test_turn_keeps_flight_speed(void) {
+    /* a snap turn mid-throw: the body flies on at the same speed (it used to stop dead) */
+    rig r;
+    rig_init(&r, HANDS_OUT);
+    r.in.external_flight = 0;
+    rig_start(&r, V(0, 200, 0));
+    r.s.velocity = V(60, 10, 0);
+    rig_step(&r, 2, Z3, Z3, Z3);
+    rig_turn(&r, 45.0f, 1);
+    CHECK(fabsf(r.s.velocity.x - 60.0f) < 1.0f, "throw speed lost on a snap turn: vx %f", r.s.velocity.x);
+    rig_step(&r, 1, Z3, Z3, Z3);
+    CHECK(fabsf(r.s.velocity.x - 60.0f) < 1.0f, "throw speed lost after a snap turn: vx %f", r.s.velocity.x);
+    CHECK(gtl_history_velocity(&r.s, &r.p).x > 20.0f, "momentum history wiped: %f", gtl_history_velocity(&r.s, &r.p).x);
+}
+
+static void test_smooth_turn_keeps_stroking(void) {
+    /* breaststroke while a smooth turn steps a few degrees every frame: still swims */
+    rig r;
+    int i;
+    rig_init(&r, V(-4, -2, 6), V(4, -2, 6));
+    r.in.mode = GTL_MODE_WATER;
+    r.in.external_flight = 0;
+    r.in.stroke_always = 1;
+    r.in.look = V(0, 0, 1);
+    rig_start(&r, V(0, 50, 0));
+    for (i = 0; i < 20; i++) {
+        rig_turn(&r, 2.0f, 0);
+        rig_step(&r, 1, V(0, 0, -0.3f), V(0, 0, -0.3f), Z3);
+    }
+    CHECK(vlen_test(r.s.velocity) > 1.0f, "no swim speed while turning: %f", vlen_test(r.s.velocity));
+}
+
+static void test_smooth_turn_holds_the_hand(void) {
+    /* a hand on the floor through a smooth turn: it stays down and doesn't drag or throw the body */
+    rig r;
+    gtl_vec3 b0;
+    int i;
+    setup_hand_on_floor(&r);
+    b0 = r.s.body;
+    for (i = 0; i < 20; i++) {
+        rig_turn(&r, 3.0f, 0);
+        rig_step(&r, 1, Z3, Z3, Z3);
+    }
+    CHECK(r.s.hand[0].touching, "the hand let go of the floor while turning");
+    CHECK(fabsf(r.s.body.x - b0.x) + fabsf(r.s.body.z - b0.z) < 0.5f, "turning dragged the body %f %f",
+          r.s.body.x - b0.x, r.s.body.z - b0.z);
+    CHECK(r.launches == 0, "turning threw the body");
+}
+
 static void test_water_stroke_ends_out_of_water(void) {
     /* a stroke out to the side, out of the water, back in: a stroke straight back goes forward,
      * not on along the old stroke's direction */
@@ -717,6 +781,9 @@ int main(void) {
         { "zero dt is a no-op", test_zero_dt_is_noop },
         { "head height", test_head_height },
         { "external flight", test_external_flight },
+        { "a turn keeps the flight speed", test_turn_keeps_flight_speed },
+        { "a smooth turn keeps the strokes", test_smooth_turn_keeps_stroking },
+        { "a smooth turn holds the hand", test_smooth_turn_holds_the_hand },
     };
     unsigned i;
     for (i = 0; i < sizeof(tests) / sizeof(tests[0]); i++) {
