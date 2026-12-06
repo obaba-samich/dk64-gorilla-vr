@@ -2067,6 +2067,7 @@ private:
         // The head in the game camera's frame. A synthetic head (force_render in standby) looks
         // straight ahead from the origin.
         Pose headInOrigin;
+        headFloorLift = 0.0f;
         if (synthetic) {
             origin = Pose();
         }
@@ -2122,7 +2123,6 @@ private:
             // Gorilla Tag's head collider: the eyes never go into the floor under the body.
             // Crouching low stops a head's radius over it (the game says how far the eyes'
             // standing point is over that floor).
-            headFloorLift = 0.0f;
             {
                 dk64vr_body pb, lb;
                 dk64vr_get_bodies(&pb, &lb);
