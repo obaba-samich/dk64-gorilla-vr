@@ -551,9 +551,10 @@ static void vr_climb_bone(VrClimbable *c, s32 bone, f32 *x, f32 *y, f32 *z) {
 // Distance from a point to the nearest climbable in the map (1e9 when there are none);
 // *count gets how many there are, *reach how close counts as on it (the game's own latch range
 // for that one, at least 16).
+static f32 vr_climbable_over;      // the last vr_climbable_dist_at's point: how far past the end of its segment
 static f32 vr_climbable_dist_at(f32 px, f32 py, f32 pz, s32 *count, f32 *reach, f32 *at) {
     VrClimbable *c;
-    f32 best = 1e18f, best_reach = 16.0f;
+    f32 best = 1e18f, best_reach = 16.0f, best_over = 0.0f;
     s32 n = 0;
     for (c = D_global_asm_807FDCC0; c != NULL && n < 256; c = c->next) {
         s32 i;
@@ -571,7 +572,15 @@ static f32 vr_climbable_dist_at(f32 px, f32 py, f32 pz, s32 *count, f32 *reach, 
             dx = x2 - x1; dy = y2 - y1; dz = z2 - z1;
             l2 = dx * dx + dy * dy + dz * dz;
             t = l2 > 0.0001f ? ((px - x1) * dx + (py - y1) * dy + (pz - z1) * dz) / l2 : 0.0f;
-            t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+            {
+                f32 past = t < 0.0f ? -t : (t > 1.0f ? t - 1.0f : 0.0f);
+                past *= vr_sqrt(l2);
+                t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+                cx = x1 + dx * t - px; cy = y1 + dy * t - py; cz = z1 + dz * t - pz;
+                if (cx * cx + cy * cy + cz * cz < best) {
+                    best_over = past;
+                }
+            }
             cx = x1 + dx * t - px; cy = y1 + dy * t - py; cz = z1 + dz * t - pz;
             d2 = cx * cx + cy * cy + cz * cz;
             if (d2 < best) {
@@ -589,6 +598,7 @@ static f32 vr_climbable_dist_at(f32 px, f32 py, f32 pz, s32 *count, f32 *reach, 
     if (reach != NULL) {
         *reach = best_reach;
     }
+    vr_climbable_over = best_over;
     return best >= 1e17f ? 1e9f : vr_sqrt(best);
 }
 
@@ -1378,6 +1388,10 @@ void vr_gorilla_pre_frame(void) {
     if (!vr_should_drive(player)) {
         vr_initialised = 0;
         vr_air_frames = 0;
+        // a grip that held before the pause (a menu, a cutscene, a barrel) doesn't hold on
+        // wherever the game left the Kong
+        vr_grip_held[0] = vr_grip_held[1] = 0;
+        vr_grip_climbing = 0;
         vr_swim_expect_valid = 0;
         vr_fly_end("arm locomotion paused");
         if (vr_body_mode == VR_BODY_BARREL && vr_hands.gestures) {
@@ -1451,6 +1465,8 @@ void vr_gorilla_pre_frame(void) {
         if (dx * dx + dy * dy + dz * dz > 60.0f * 60.0f) {
             gtl_reset(&vr_loco, before, &in);  // warped (loading zone, warp pad, cutscene)
             vr_fly_end("warped");
+            vr_grip_held[0] = vr_grip_held[1] = 0;
+            vr_grip_climbing = 0;
         } else {
             vr_loco.body = before;
         }
@@ -1659,9 +1675,11 @@ void vr_gorilla_pre_frame(void) {
                     }
                     if (d < reach + vr_params.hand_radius) {
                         on[h] = 1;
-                    } else if (vr_grip_climbing && d < 40.0f) {
+                    } else if (vr_grip_climbing && d < 40.0f && vr_climbable_over < 10.0f) {
                         // mid-climb the body drifts off a leaning trunk (headless: 23-26 units
-                        // off one in DK Isles), as much leeway as the climb always had
+                        // off one in DK Isles), as much leeway as the climb always had, but only
+                        // beside it: past its end (over the top) the distance is to the end
+                        // point, and 40 units of that held on over the treetop
                         on[h] = 1;
                     }
                 }
