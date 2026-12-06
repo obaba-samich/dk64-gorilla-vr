@@ -1812,10 +1812,12 @@ void vr_gorilla_post_frame(void) {
         }
         {
             // how far the eyes' standing point is over the floor right under them, so the host
-            // keeps a crouching head out of the floor
+            // keeps a crouching head out of the floor. The eyes are where the body is (it follows
+            // the tracked head); head[0] / head[2] is the play space's centre, which is a step or
+            // a ledge away once you've walked from where you recentred.
             f32 fy;
             vr_body.eye_floor_gap = 0.0f;
-            if (vr_floor_at(player, vr_body.head[0], vr_body.head[2], vr_body.head[1] + 5.0f, &fy)
+            if (vr_floor_at(player, player->x_position, player->z_position, vr_body.head[1] + 5.0f, &fy)
                 && vr_body.head[1] > fy) {
                 vr_body.eye_floor_gap = vr_body.head[1] - fy;
             }
