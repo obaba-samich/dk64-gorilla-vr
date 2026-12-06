@@ -496,3 +496,51 @@ simulator, new test aids `diag_height`, `diag_menu_every`, training barrels in `
   `XRT_COMPOSITOR_NULL_FPS=72` (or 240), and position-only tests can run the game faster with a
   local runtime knob (not committed: it's in the N64ModernRuntime submodule).
 Left alone (judgment calls, in the vault inbox): see the D48 notes there.
+
+### D49. Second bug pass before the headset (no new features)
+Asked for: a second pass to catch what D48 missed, bugs only. Eight read-only audits (one per
+area, plus a review of D48's own fixes), then each finding checked against the code and, where
+the simulator can show it, run before and after (new test aid `diag_abuse`):
+- Turning: every snap or smooth turn reset the locomotion core, which zeroed the speed and its
+  history. A snap turn mid-throw dropped you and stopped a swim's glide; a smooth turn (a few
+  degrees every game frame) reset it every frame, so nothing held, pulled, threw or stroked while
+  the stick was held (headless: 0 throws held against 35 released, swimming 0.0 m/s, 1158 hand
+  contacts logged). A turn now turns the core's stored hands and head with the play space
+  (`gtl_turn`) and keeps the speed; a snap turn still lets go of the hands. After: 34 throws
+  held, swimming on at 2-5 m/s.
+- Throws: the speed history's ring wrote one slot ahead of what it averaged, so right after a
+  reset a stale sample from before it was in the throw and the newest was out.
+- Swimming: a hand pushing down on the bank couldn't lift you at the surface (every upward move
+  there was thrown away; now only paddling's); wading in shallow water, or hopping over it,
+  counted as surface swimming (no gravity, the game's walking skipped: the Kong floated over the
+  shallows; surface swimming needs the game's own swim states, 78 / 79, now; headless in 9 units
+  of water the Kong walks); an underwater roof kept the upward speed
+  that went into it (D48 did the walls only).
+- Height: the head sent to the game was the one held 15 cm over the floor, so Duck to crouch
+  could never fire for Tiny (0.43 m short of the 0.45 m duck) or Diddy, and the hands pivoted
+  about a head that wasn't there; the HUD was placed from the held-up eyes (half a metre up out
+  of view when crouched); a single frame without head tracking threw the recentre away.
+- Menus: closing a recomp menu turned the world by however far the head was turned (the body's
+  heading was read back from the Kong's facing, which includes the head). Headless with the head
+  turned 60°: heading 348° through every menu close.
+- Barrels: the bonus-barrel hand-over (D48) went to any barrel remembered as the Kong's, which
+  after its game, or after a map reload, could restart a minigame; it's only for the barrel the
+  body just went into now. Remembered barrels are forgotten on every map load and when the Kong
+  swims or swings off; a queued B or Z press stayed held for a whole barrel stay; static blast
+  barrels and the Rambi / Enguarde crates weren't counted as barrels.
+- Climbing: D48's 40 units of leeway held on 40 units above a treetop; a grip that held before a
+  menu, cutscene, barrel or warp held on in mid-air afterwards.
+- Throws landing on ground the core's floor query can't see (under a low platform) slid on at
+  full speed; the game's own on-ground flag ends them now.
+- 2D/3D: the switch latches counted headset frames; at 72-120 Hz that's a single game frame or
+  less, so a one-frame scene flip got through. Each also needs a second game frame now. Not seen
+  headless at 240 Hz either way. The first timing lines after boot printed the clock's own value.
+- Settings: under a comma-decimal locale (GTK sets the user's before vr.toml is read) every
+  decimal setting reset to its default each launch and the file was rewritten with commas
+  (headless with de_DE: 60 values "repaired", `arm_scale = 1,15.0`); an unreadable vr.toml was
+  overwritten with defaults; the in-headset adjust saved env overrides into the file; a
+  backslash ending a quoted line read past it.
+- Real arms (still off): another model's skeleton (Gorilla Gone, instruments) got the Kong's arm
+  table, and a model over 64 bones read past the copy. The Kong stayed folded away in flat play
+  if VR stopped during a first-person cutscene.
+Left alone (judgment calls, in the vault inbox): see the D49 notes there.

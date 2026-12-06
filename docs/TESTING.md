@@ -84,6 +84,13 @@ dumps and logs) · ⬜ not checked yet · ❌ known broken / not implemented
 | Control modes (arms / third person / barrel) | 🧪 | `[vr-loco] mode` lines: arms on DK Isles; the others need the maps |
 | Hands paused under a recomp menu (D48) | 🧪 | `diag_menu_every = 4` mid-swim and inside a Tag Barrel: 16 opens and closes, mode 0 while open, the Kong doesn't move |
 | Grip climbing ends at the climbable (D48) | 🧪 | `diag_climb`: no more climbing on into the sky (+1945 before); the scripted grips drop off DK Isles' leaning trunk near +120 |
+| Turning keeps the speed and the hands (D49) | ✅ unit test, 🧪 | smooth turn held while rowing: 34 throws (0 before) and normal hand contacts (1158 a run before); swimming while smooth-turning keeps 2-5 m/s (0.0 before); unit tests for a snap turn mid-flight, strokes and a held hand through a smooth turn |
+| Heading kept when a menu closes (D49) | 🧪 | `diag_yaw = 60` with `diag_menu_every`: the body's heading stays 348° through every menu close |
+| Broken input on purpose (D49) | 🧪 | `diag_abuse`: one hand lost, all tracking lost, both hands in one place, a hand jumping 30 m and 10 km, a 300 ms stall, also while smooth-turning: no crash, no NaN, launches 1.4-4 m/s |
+| vr.toml under a comma-decimal locale (D49) | ✅ unit test, 🧪 | `LC_ALL=de_DE.UTF-8`: before, 60 values reset and the file rewritten as `1,15.0`; after, values kept, dots kept |
+| Shallow water isn't swimming (D49) | 🧪 | a temporary change to `diag_swim` dropped DK into 9 units of water: before, the depth rule said swimming (and once hopping, the Kong floated); after, it walks (state 12) and deep water still swims at the surface (78) and under it (79) |
+| 22-minute soak, everything at once (D49) | 🧪 | rowing with `diag_abuse` and a smooth turn held every 8 s: 1077 broken-input phases, 326 throws (none over the 6.5 m/s cap), no crash or NaN, frame time flat at 1.3 ms in every quarter, memory 215 to 218 MB |
+| Switch latches at 90 and 240 Hz (D49) | 🧪 | warp tours with `XRT_COMPOSITOR_NULL_FPS=90` / `240`: one switch per change; the one-game-frame flips the fix is for weren't seen headless either way |
 
 ## Abilities
 
@@ -135,6 +142,9 @@ with each build. Results go here, per level:
   also run the game faster with a local, uncommitted runtime knob (DK64_TEST_SPEED); scripted
   hand motion is timed in real seconds, so motion tests stay at normal speed.
 - `diag_menu_at` + `diag_menu_every`: the recomp menu opens and closes every few seconds.
+- `diag_abuse = 120` (after `diag_gorilla`): keeps rowing and, every 12 s, loses one hand's
+  tracking, then both, puts both hands in one place, jumps a hand 30 m and 10 km for a few
+  frames and stalls the host 300 ms. Look for `diag abuse:` phases, no NaN, sane `launch` speeds.
 - `diag_climb = 180` (after `diag_gorilla`): each map, the Kong is put by the nearest climbable and
   climbs hand over hand with the grips. Look for `diag climb: y ... holding 1` going up.
 - `diag_swim = 150` (after `diag_gorilla`): finds deep water near the start, drops in and
