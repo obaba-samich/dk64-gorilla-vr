@@ -2067,8 +2067,14 @@ private:
         // The head in the game camera's frame. A synthetic head (force_render in standby) looks
         // straight ahead from the origin.
         Pose headInOrigin;
-        if (synthetic || !headValid) {
+        if (synthetic) {
             origin = Pose();
+        }
+        else if (!headValid) {
+            // Tracking lost for a moment: the head stays at the standing point, and the origin
+            // (the last recentre) stays too. Resetting it here lost the recentre for good: once
+            // tracking came back the view turned to the runtime's forward and moved by wherever
+            // you stood.
         }
         else {
             if (recentrePending) {
