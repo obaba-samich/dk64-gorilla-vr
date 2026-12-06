@@ -540,6 +540,26 @@ static void test_water_motion_push_down_rises(void) {
     CHECK(r.s.velocity.y > 5.0f, "pushing down should lift, vy %f", r.s.velocity.y);
 }
 
+static void test_water_stroke_ends_out_of_water(void) {
+    /* a stroke out to the side, out of the water, back in: a stroke straight back goes forward,
+     * not on along the old stroke's direction */
+    rig r;
+    rig_init(&r, V(-4, -2, 6), V(4, -2, 6));
+    r.in.mode = GTL_MODE_WATER;
+    r.in.stroke_always = 1;
+    r.in.look = V(0, 0, 1);
+    rig_start(&r, V(0, 50, 0));
+    rig_step(&r, 30, V(-0.3f, 0, 0), V(-0.3f, 0, 0), Z3);
+    r.in.mode = GTL_MODE_AIR_GROUND;
+    r.in.external_flight = 1;
+    rig_step(&r, 10, Z3, Z3, Z3);
+    r.in.mode = GTL_MODE_WATER;
+    r.in.external_flight = 0;
+    r.s.velocity = V(0, 0, 0);
+    rig_step(&r, 6, V(0, 0, -0.3f), V(0, 0, -0.3f), Z3);
+    CHECK(r.s.velocity.z > 3.0f * fabsf(r.s.velocity.x), "old stroke steered: vx %f vz %f", r.s.velocity.x, r.s.velocity.z);
+}
+
 static void test_water_still_is_still(void) {
     rig r;
     rig_init(&r, HANDS_OUT);
@@ -688,6 +708,7 @@ int main(void) {
         { "water stroke always", test_water_stroke_always },
         { "water breaststroke by motion", test_water_motion_breaststroke },
         { "water push down rises", test_water_motion_push_down_rises },
+        { "water stroke ends out of the water", test_water_stroke_ends_out_of_water },
         { "still water is still", test_water_still_is_still },
         { "frozen mode", test_frozen_mode },
         { "reset teleports", test_reset_teleports },

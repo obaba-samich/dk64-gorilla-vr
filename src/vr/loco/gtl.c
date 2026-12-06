@@ -378,7 +378,13 @@ void gtl_step(gtl_state *s, const gtl_params *p, const gtl_world *w, const gtl_i
         }
     }
 
-    if (in->mode == GTL_MODE_WATER) {
+    if (in->mode != GTL_MODE_WATER) {
+        /* out of the water no stroke goes on: the next swim starts its strokes fresh instead of
+         * carrying on the last one's direction from before you climbed out */
+        for (h = 0; h < 2; h++) {
+            s->hand[h].stroking = 0;
+        }
+    } else {
         for (h = 0; h < 2; h++) {
             gtl_hand *hd = &s->hand[h];
             /* the hand's way back is the body's way forward */
