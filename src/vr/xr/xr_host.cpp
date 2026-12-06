@@ -3097,9 +3097,17 @@ private:
             if (sfvr_adjust_update(&adjustmentState, &adjustmentConfig, s.rStick, s.lGrip ? 1 : 0,
                     adjustmentEligible ? 1 : 0, s.menu ? 1 : 0, s.view ? 1 : 0, displayS,
                     &worldScale, &cameraCloser, &cameraLower)) {
-                dk64vr_settings_set(&settings, "world_scale", worldScale);
-                dk64vr_settings_set(&settings, "camera_closer", cameraCloser);
-                dk64vr_settings_set(&settings, "camera_lower", cameraLower);
+                // only what this adjust changed: setting the other two too wrote their effective
+                // values into the file, so a DK64_VR_ override of one got saved for good
+                if (worldScale != float(setting("world_scale"))) {
+                    dk64vr_settings_set(&settings, "world_scale", worldScale);
+                }
+                if (cameraCloser != float(setting("camera_closer"))) {
+                    dk64vr_settings_set(&settings, "camera_closer", cameraCloser);
+                }
+                if (cameraLower != float(setting("camera_lower"))) {
+                    dk64vr_settings_set(&settings, "camera_lower", cameraLower);
+                }
                 settingsDirty = true;
                 settingsDirtyS = displayS;
                 menu::uiRefreshSettings(settings);
