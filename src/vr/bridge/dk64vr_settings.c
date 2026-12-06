@@ -1,4 +1,5 @@
 #include <ctype.h>
+#include <locale.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -403,6 +404,14 @@ static bool same_value(double a, double b) {
 
 // Reads `val` as a value for key `k`. Returns false when it is not valid (the
 // caller uses the default). `clamped` is set when it was valid but out of range.
+// strtod and printf use the C library's current locale, and a toolkit can set the user's before
+// this file is read (GTK does, for the file dialogs): under de_DE "1.5" read as 1, every float
+// went back to its default and the file was written with commas. The file always has a dot.
+static char locale_point(void) {
+	const struct lconv *lc = localeconv();
+	return (lc && lc->decimal_point && lc->decimal_point[0]) ? lc->decimal_point[0] : '.';
+}
+
 static bool value_parse(const sfvr_setting_key *k, const char *val, size_t len, double *out, bool *clamped) {
 	char buf[64];
 	*clamped = false;
@@ -468,6 +477,17 @@ static bool value_parse(const sfvr_setting_key *k, const char *val, size_t len, 
 		return true;
 	}
 
+	const char point = locale_point();
+	if (point != '.') {
+		if (strchr(buf, point)) {
+			return false;   // not a TOML number in any locale
+		}
+		for (char *c = buf; *c; c++) {
+			if (*c == '.') {
+				*c = point;
+			}
+		}
+	}
 	char *end = NULL;
 	double v = strtod(buf, &end);
 	if (end == buf || isnan(v)) {
@@ -515,6 +535,14 @@ static int value_render(const sfvr_setting_key *k, double v, char *out, size_t n
 		}
 		default: {
 			int len = snprintf(out, n, "%.6g", v);
+			const char point = locale_point();
+			if (point != '.' && len > 0) {
+				for (char *c = out; *c; c++) {
+					if (*c == point) {
+						*c = '.';
+					}
+				}
+			}
 			if (len > 0 && (size_t)len + 2 < n && !strpbrk(out, ".en")) {
 				strcat(out, ".0"); // TOML floats need a dot
 				len += 2;
