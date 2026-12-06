@@ -1379,6 +1379,9 @@ void vr_gorilla_pre_frame(void) {
     if (!recomp_vr_is_active() || character_change_array == NULL) {
         vr_initialised = 0;
         vr_body_mode = VR_BODY_OFF;
+        // no first-person cutscene without VR: kept, the Kong stayed folded away (invisible) in
+        // flat play when the headset went away during one
+        vr_pov = 0;
         vr_gst_out.hold = 0;
         vr_gst_out.stick_valid = 0;
         return;
