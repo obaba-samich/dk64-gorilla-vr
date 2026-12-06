@@ -1,4 +1,5 @@
 #include <ctype.h>
+#include <errno.h>
 #include <locale.h>
 #include <math.h>
 #include <stdio.h>
@@ -901,9 +902,13 @@ int dk64vr_settings_apply_env(dk64vr_settings_t *s, const char *(*getenv_fn)(con
 	return applied;
 }
 
-static char *read_file(const char *path, size_t *len) {
+// NULL when the file can't be read: *err is ENOENT when it isn't there, another errno when it is
+// but couldn't be read whole (no permission, an I/O error, out of memory).
+static char *read_file(const char *path, size_t *len, int *err) {
 	FILE *f = fopen(path, "rb");
+	*err = 0;
 	if (!f) {
+		*err = errno ? errno : EIO;
 		return NULL;
 	}
 	size_t cap = 4096, used = 0;
@@ -919,10 +924,19 @@ static char *read_file(const char *path, size_t *len) {
 		if (!bigger) {
 			free(buf);
 			buf = NULL;
+			*err = ENOMEM;
 		}
 		else {
 			buf = bigger;
 		}
+	}
+	if (buf == NULL && *err == 0) {
+		*err = ENOMEM;
+	}
+	if (buf != NULL && ferror(f)) {
+		free(buf);
+		buf = NULL;
+		*err = EIO;
 	}
 	fclose(f);
 	*len = used;
@@ -961,7 +975,8 @@ bool dk64vr_settings_load(dk64vr_settings_t *s, const char *path) {
 	dk64vr_settings_defaults(s);
 
 	size_t len = 0;
-	char *text = read_file(path, &len);
+	int err = 0;
+	char *text = read_file(path, &len, &err);
 	bool ok = true;
 	int repairs;
 	if (text) {
@@ -970,6 +985,13 @@ bool dk64vr_settings_load(dk64vr_settings_t *s, const char *path) {
 	}
 	else {
 		repairs = dk64vr_settings_parse(s, "", 0);
+		if (err != ENOENT) {
+			// it's there but couldn't be read: run on the defaults and leave the file alone
+			// (writing the defaults over it lost everything in it)
+			dk64vr_logf("settings: could not read %s (%s); using the defaults, the file is left as it is", path, strerror(err));
+			repairs = 0;
+			ok = false;
+		}
 	}
 
 	for (size_t i = 0; i < dk64vr_settings_count(); i++) {
