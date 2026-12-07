@@ -117,6 +117,18 @@ static const ChecklistItem kChecklist[] = {
     { "s11-0", "30+ minutes in one session: no slowdown, no drift in height or heading", "Long play" },
     { "s11-1", "A full level (Japes): note anything that breaks immersion", "Long play" },
     { "s11-2", "Clean exit (Ctrl-C / quit): no hang", "Long play" },
+    { "s12-0", "Swim: push the water back fast with both hands: you go forward; slow hands do nothing", "This round (D50)" },
+    { "s12-1", "Swim: under water you sink slowly when you stop; at the surface you stay afloat", "This round (D50)" },
+    { "s12-2", "Swim: the controllers buzz while you stroke, harder the faster", "This round (D50)" },
+    { "s12-3", "Swim: one hand alone moves you about half as fast", "This round (D50)" },
+    { "s12-4", "Swim: lie on the seabed, then stroke up: you rise at once (no hidden sink)", "This round (D50)" },
+    { "s12-5", "Swim with grips on (swim_grip): the old grip strokes still work", "This round (D50)" },
+    { "s12-6", "Crouch to the floor and look down: never a view from under the map", "This round (D50)" },
+    { "s12-7", "Crouch by a slope or a step and look down at it: still solid", "This round (D50)" },
+    { "s12-8", "Melons show on the left wrist, the counters on the right wrist", "This round (D50)" },
+    { "s12-9", "Hold the off hand's stick in for 0.6 s: this checklist appears above that hand", "This round (D50)" },
+    { "s12-10", "Tick items with the other hand's pointer; hold the stick again to close", "This round (D50)" },
+    { "s12-11", "Restart the game: your ticks are still there", "This round (D50)" },
 };
 
 constexpr int kChecklistCount = int(sizeof(kChecklist) / sizeof(kChecklist[0]));
