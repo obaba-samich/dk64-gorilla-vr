@@ -2022,11 +2022,22 @@ void vr_gorilla_post_frame(void) {
             // keeps a crouching head out of the floor. The eyes are where the body is (it follows
             // the tracked head); head[0] / head[2] is the play space's centre, which is a step or
             // a ledge away once you've walked from where you recentred.
-            f32 fy;
+            // The floor is taken at the eyes and a little way round them (0.2 m), the highest of
+            // those: crouched by a slope or a step, the floor just in front was higher than the
+            // one right under the eyes, and looking down there went into it.
+            f32 fy, top = -1e9f;
+            s32 k;
+            static const f32 ring[5][2] = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { -1.0f, 0.0f }, { 0.0f, 1.0f }, { 0.0f, -1.0f } };
             vr_body.eye_floor_gap = 0.0f;
-            if (vr_floor_at(player, player->x_position, player->z_position, vr_body.head[1] + 5.0f, &fy)
-                && vr_body.head[1] > fy) {
-                vr_body.eye_floor_gap = vr_body.head[1] - fy;
+            for (k = 0; k < 5; k++) {
+                f32 r = 0.2f * vr_ws;
+                if (vr_floor_at(player, player->x_position + ring[k][0] * r, player->z_position + ring[k][1] * r,
+                        vr_body.head[1] + 5.0f, &fy) && vr_body.head[1] > fy && fy > top) {
+                    top = fy;
+                }
+            }
+            if (top > -1e8f) {
+                vr_body.eye_floor_gap = vr_body.head[1] - top;
             }
             if (vr_hands.diag_climb == 4 && (vr_frame % 30) == 0) {
                 // diag_height: the floor right under the eyes and under the play space's centre
