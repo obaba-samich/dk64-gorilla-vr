@@ -23,6 +23,7 @@
 #include "shared/rt64_projection_fog.h"
 #include "shared/rt64_vr_billboard.h"
 #include "dk64vr_menu.h"
+#include "dk64vr_checklist.h"
 #include "dk64vr_warps.h"
 #include "sfvr/sfvr_adjust.h"
 
@@ -414,6 +415,37 @@ static void testSettingsUnreadableFileKept() {
     chmod(path.c_str(), 0644);
     std::remove(path.c_str());
     std::remove((path + ".tmp").c_str());
+    rmdir(dir);
+}
+
+static void testChecklistTab() {
+    // The Checklist tab: a tick per item, saved to its own file, cleared by the armed button.
+    char dir[] = "/tmp/dk64vr-checklist-XXXXXX";
+    if (!mkdtemp(dir)) {
+        return;
+    }
+    const std::string path = std::string(dir) + "/checklist.txt";
+    menu::checklistLoad(path.c_str());
+    dk64vr_settings_t s = {};
+    dk64vr_settings_defaults(&s);
+    menu::StructSettings access(&s);
+    menu::Model m(access, menu::Facts());
+    m.open(0.0, 0);
+    m.showFull(menu::Tab::Checklist);
+    const std::string first = menu::kChecklist[0].id;
+    CHECK(m.render(false).find("0 of " + std::to_string(menu::kChecklistCount) + " done") != std::string::npos);
+    m.act("tog:" + first, 1.0);
+    CHECK(menu::checklistDone(first.c_str()));
+    CHECK(m.render(false).find("1 of ") != std::string::npos);
+    menu::checklistLoad(path.c_str());   // read back from the file
+    CHECK(menu::checklistDone(first.c_str()));
+    CHECK(menu::checklistDoneCount() == 1);
+    m.act("def", 2.0);                   // arms
+    CHECK(menu::checklistDone(first.c_str()));
+    m.act("def", 2.5);                   // clears
+    CHECK(menu::checklistDoneCount() == 0);
+    menu::checklistLoad("");
+    std::remove(path.c_str());
     rmdir(dir);
 }
 
@@ -2425,14 +2457,14 @@ static void testMenuModel() {
         CHECK_NEAR(more.closer, -0.1, 1e-6);
     }
 
-    // Bumpers cycle the six tabs and wrap; the standard's order, Testing last.
-    const menu::Tab order[] = { menu::Tab::Controls, menu::Tab::Hud, menu::Tab::Display, menu::Tab::Room, menu::Tab::Testing, menu::Tab::Comfort };
+    // Bumpers cycle the seven tabs and wrap; the standard's order, then Testing and the Checklist.
+    const menu::Tab order[] = { menu::Tab::Controls, menu::Tab::Hud, menu::Tab::Display, menu::Tab::Room, menu::Tab::Testing, menu::Tab::Checklist, menu::Tab::Comfort };
     for (menu::Tab want : order) {
         press(m, nav::TabRight, t);
         CHECK(m.tab() == want);
     }
     press(m, nav::TabLeft, t);
-    CHECK(m.tab() == menu::Tab::Testing);
+    CHECK(m.tab() == menu::Tab::Checklist);
 
     // Testing: the place stepper shows names, Warp closes the menu, Unlock needs a second press.
     {
@@ -2941,6 +2973,7 @@ int main() {
     testArmLocomotionSettings();
     testSettingsIgnoreLocale();
     testSettingsUnreadableFileKept();
+    testChecklistTab();
     testSchedulerSteady120();
     testSchedulerSteady90And72();
     testSchedulerJitter();
