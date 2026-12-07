@@ -743,6 +743,8 @@ static void vr_setup_params(Actor *player) {
     vr_params.swim_resistance = 0.2f * vr_ws;
     vr_params.swim_max_speed = vr_params.max_jump_speed;
     vr_params.paddle_deadzone = 0.015f * vr_ws;
+    vr_params.swim_min_hand_speed = 1.0f * vr_ws;
+    vr_params.water_gravity = 0.31f * vr_ws;
     vr_params.unstick_distance = 1.0f * vr_ws;
     vr_params.history_frames = 3;
     vr_params.gravity = 0.0f;  // the game's own
@@ -775,6 +777,11 @@ static void vr_build_input(gtl_input *in, f32 dt) {
     in->dt = dt;
     in->external_flight = 1;
     in->mode = GTL_MODE_AIR_GROUND;
+    in->swim_by_velocity = 0;
+    in->stroke_always = 0;
+    for (h = 0; h < 2; h++) {
+        in->hand_vel[h].x = in->hand_vel[h].y = in->hand_vel[h].z = 0.0f;
+    }
 }
 
 static gtl_vec3 vr_feet_to_body(Actor *p) {
@@ -1559,7 +1566,16 @@ void vr_gorilla_pre_frame(void) {
             // for free); with swim_grip, as in MonkeSwim (its trigger), only a closed grip does
             in.hand_stroke[0] = vr_hands.grip[0] > 0.5f;
             in.hand_stroke[1] = vr_hands.grip[1] > 0.5f;
-            in.stroke_always = !vr_hands.swim_grip;
+            in.stroke_always = 0;
+            // Default (D50): swim by the controllers' velocity, the way a Gorilla Tag swimming
+            // script does it (push the water back, you go forward; slow sink). swim_grip keeps
+            // MonkeSwim's grip strokes.
+            in.swim_by_velocity = !vr_hands.swim_grip;
+            in.hand_vel[0] = vr_play_to_world(vr_hands.hand_vel[0], vr_ws);
+            in.hand_vel[1] = vr_play_to_world(vr_hands.hand_vel[1], vr_ws);
+            if (vr_surface_swim) {
+                vr_params.water_gravity = 0.0f;   // the game keeps you afloat at the surface
+            }
             {
                 // under water you swim where you look, up and down too (MonkeSwim's look is the
                 // head's forward); along the surface it stays flat
@@ -1909,6 +1925,18 @@ void vr_gorilla_pre_frame(void) {
             vr_body.haptic[h] = 0;
             if (vr_tag_buzz) {
                 vr_body.haptic[h] = 60;
+            }
+            if (vr_in_water && in.swim_by_velocity) {
+                // the script's buzz: from 1 m/s of hand speed, stronger up to 10 m/s
+                f32 hv = vr_sqrt(vr_hands.hand_vel[h][0] * vr_hands.hand_vel[h][0] + vr_hands.hand_vel[h][1] * vr_hands.hand_vel[h][1]
+                    + vr_hands.hand_vel[h][2] * vr_hands.hand_vel[h][2]);
+                if (hv > 1.0f) {
+                    f32 a = (hv - 1.0f) / 9.0f;
+                    vr_body.haptic[h] = (s32)(100.0f * (a > 1.0f ? 1.0f : a));
+                    if (vr_body.haptic[h] < 5) {
+                        vr_body.haptic[h] = 5;
+                    }
+                }
             }
             if (ev.hand_contact[h]) {
                 f32 strength = ev.contact_speed[h] / (2.0f * vr_ws);

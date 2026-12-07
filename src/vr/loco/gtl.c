@@ -73,6 +73,8 @@ void gtl_default_params(gtl_params *p) {
     p->swim_recovery = 0.3f;
     p->paddle_deadzone = 0.015f * 15.0f;
     p->buoyancy = 150.0f;
+    p->swim_min_hand_speed = 1.0f * 15.0f;
+    p->water_gravity = 0.31f * 15.0f;
 
     p->max_slide_iterations = 4;
 }
@@ -413,6 +415,28 @@ void gtl_step(gtl_state *s, const gtl_params *p, const gtl_world *w, const gtl_i
          * carrying on the last one's direction from before you climbed out */
         for (h = 0; h < 2; h++) {
             s->hand[h].stroking = 0;
+        }
+    } else if (in->swim_by_velocity) {
+        /* Swimming by the controllers' velocity: either one moving fast enough pushes the body
+         * against their average, like a force on a 1 kg body; the water pulls it down slowly. */
+        gtl_vec3 v0 = in->hand_enabled[0] ? in->hand_vel[0] : v3(0, 0, 0);
+        gtl_vec3 v1 = in->hand_enabled[1] ? in->hand_vel[1] : v3(0, 0, 0);
+        for (h = 0; h < 2; h++) {
+            s->hand[h].stroking = 0;
+        }
+        if (vlen(w, v0) > p->swim_min_hand_speed || vlen(w, v1) > p->swim_min_hand_speed) {
+            gtl_vec3 avg = vmul(vadd(v0, v1), 0.5f);
+            s->velocity = vsub(s->velocity, vmul(avg, p->swim_accel * dt));
+        }
+        s->velocity = vadd(s->velocity, v3(0, (p->buoyancy - p->gravity - p->water_gravity) * dt, 0));
+        {
+            float v = vlen(w, s->velocity);
+            float slow = p->swim_resistance * dt;
+            s->velocity = (v <= slow) ? v3(0, 0, 0) : vmul(s->velocity, (v - slow) / v);
+            v = vlen(w, s->velocity);
+            if (v > p->swim_max_speed && v > GTL_EPS) {
+                s->velocity = vmul(s->velocity, p->swim_max_speed / v);
+            }
         }
     } else {
         for (h = 0; h < 2; h++) {

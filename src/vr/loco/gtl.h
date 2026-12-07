@@ -80,6 +80,12 @@ typedef struct gtl_params {
     float swim_recovery;       /* stroke_always: a hand moving towards the look by more than this
                                   (cosine) is reaching forward, the recovery, and doesn't push */
     float buoyancy;            /* units/s^2 upwards while in water, offsets gravity */
+    /* Water, swim_by_velocity (the default since D50, from a Gorilla Tag swimming script): while
+     * either controller moves faster than swim_min_hand_speed, the body accelerates against the
+     * two controllers' average velocity, by swim_accel x that (a force on a 1 kg body), and
+     * the water pulls it down by water_gravity (0.31 m/s^2 in the script) */
+    float swim_min_hand_speed; /* units/s (the script's minControllerForce, 1 m/s) */
+    float water_gravity;       /* units/s^2 downwards in water, swim_by_velocity only */
 
     int max_slide_iterations;
 } gtl_params;
@@ -101,6 +107,9 @@ typedef struct gtl_input {
     gtl_vec3 look;             /* where the head faces, unit length (zero: no look assist) */
     int hand_stroke[2];        /* water: this hand strokes now (MonkeSwim: trigger held; ours: the
                                   grip). The stroke's direction averages from when it began */
+    int swim_by_velocity;      /* water: swim by the controllers' velocity (see swim_min_hand_speed)
+                                  instead of strokes; hand_vel must be set */
+    gtl_vec3 hand_vel[2];      /* the controllers' velocity, world units/s (swim_by_velocity) */
     int stroke_always;         /* water: no button, the swimming motion strokes: pulling back,
                                   down or out pushes, reaching forward (towards the look) doesn't */
     int mode;
