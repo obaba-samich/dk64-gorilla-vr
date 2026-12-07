@@ -1333,7 +1333,9 @@ public:
             // The HUD: a roll-free quad following the head (standard.md section 4), nearer than
             // what it overlaps (lesson 2); in first person it marks the game camera's aim.
             if (stereoShown && hudShown && hudReleasedOnce) {
-                extraQuads.push_back(hudQuad());
+                if (!armHudQuads(extraQuads)) {
+                    extraQuads.push_back(hudQuad());
+                }
             }
 
             // The snap blink: opaque black in front of the eyes while the game camera settles on
@@ -3995,6 +3997,47 @@ private:
         return quad;
     }
 
+    // Arm locomotion with the wrist HUD: the HUD split down the middle, its left half (the
+    // melons) on the left wrist and its right half (the counters) on the right one, each face up
+    // off the back of the hand like a watch. False when it doesn't apply (the HUD goes where
+    // hudQuad puts it); a hand that isn't tracked just shows no half.
+    bool armHudQuads(std::vector<XrCompositionLayerQuad> &out) {
+        dk64vr_body prevBody, lastBody;
+        dk64vr_get_bodies(&prevBody, &lastBody);
+        if (!lastBody.active || (setting("wrist_hud") == 0.0) || (cinemaActive && cinemaAnchored)
+            || (gameState().scene == DK64VR_SCENE_FIRST_PERSON)) {
+            return false;
+        }
+        const float s45 = 0.70710678f;
+        const float tilt = 0.35f;  // lean the face towards the eyes a little
+        const float size = float(setting("wrist_hud_size"));
+        const int32_t half = int32_t(hudChain.width / 2);
+        for (int hand = 0; hand < 2; hand++) {
+            Pose aim;
+            if (!input.aimPose(hand, aim)) {
+                continue;
+            }
+            Pose onWrist;
+            onWrist.p = { (hand == 0) ? 0.01f : -0.01f, 0.035f, 0.11f };
+            onWrist.q = quatMul(Quat { -s45, 0.0f, 0.0f, s45 }, Quat { std::sin(0.5f * tilt), 0.0f, 0.0f, std::cos(0.5f * tilt) });
+            XrCompositionLayerQuad quad = { XR_TYPE_COMPOSITION_LAYER_QUAD };
+            quad.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT | XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT;
+            quad.space = localSpace;
+            quad.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
+            quad.subImage.swapchain = hudChain.handle;
+            quad.subImage.imageRect.offset = { (hand == 0) ? 0 : half, 0 };
+            quad.subImage.imageRect.extent = { half, int32_t(hudChain.height) };
+            quad.pose = toXr(poseMul(aim, onWrist));
+            quad.size = { 0.5f * size, 0.75f * size };   // the same scale as the whole HUD had
+            out.push_back(quad);
+        }
+        if (!armHudLogged) {
+            armHudLogged = true;
+            dk64vr_logf("HUD: split onto the arms (melons left, counters right)");
+        }
+        return true;
+    }
+
     // fadeLevel >= 0 selects one band of the black column (2 rows in its middle, so filtering never
     // reaches a neighbour); -1 the whole height.
     XrCompositionLayerQuad uiQuad(XrSpace space, const Pose &pose, int32_t x, int32_t width, float sizeX, float sizeY, int fadeLevel = -1) const {
@@ -4440,7 +4483,8 @@ private:
     float standingEyeM = 0.0f;           // calibrated standing eye height over the floor
     bool standingEyeCalibrated = false;
     bool headFloorLogged = false;
-    float headFloorLift = 0.0f;         // how far the eyes were held up over the floor this frame (m)
+    float headFloorLift = 0.0f;
+    bool armHudLogged = false;         // how far the eyes were held up over the floor this frame (m)
     bool diagHeightOn = false;          // diag_height is moving the head this frame
     double diagHeightLogS = 0.0;
     int diagHeightRecentred = -1;
