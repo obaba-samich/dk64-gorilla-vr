@@ -1513,6 +1513,11 @@ void vr_gorilla_pre_frame(void) {
             // its upward speed out of sight while the game held the Kong under it
             vr_loco.velocity.y = 0.0f;
         }
+        if (before.y - vr_swim_expect.y > 0.25f && vr_loco.velocity.y < 0.0f) {
+            // and its floors: the water's slow sink kept building against a seabed the core's
+            // floor query misses while the game held the Kong up on it
+            vr_loco.velocity.y = 0.0f;
+        }
     }
     vr_swim_expect_valid = 0;
     if (vr_flying) {
