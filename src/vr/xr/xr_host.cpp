@@ -2127,13 +2127,13 @@ private:
                 dk64vr_body pb, lb;
                 dk64vr_get_bodies(&pb, &lb);
                 if (lb.active && (lb.eye_floor_gap > 0.0f) && (lb.world_scale > 0.0f)) {
-                    const float lowest = -(lb.eye_floor_gap / lb.world_scale - HeadRadiusM);
+                    const float lowest = -(lb.eye_floor_gap / lb.world_scale - headClearanceM());
                     if (headInOrigin.p.y < lowest) {
                         headFloorLift = lowest - headInOrigin.p.y;
                         headInOrigin.p.y = lowest;
                         if (!headFloorLogged) {
                             headFloorLogged = true;
-                            dk64vr_logf("head: kept %.2f m over the floor (crouched %.2f m)", HeadRadiusM, -lowest);
+                            dk64vr_logf("head: kept %.2f m over the floor (crouched %.2f m)", headClearanceM(), -lowest);
                         }
                     }
                 }
@@ -4445,6 +4445,23 @@ private:
     double diagHeightLogS = 0.0;
     int diagHeightRecentred = -1;
     static constexpr float HeadRadiusM = 0.15f;   // GorillaLocomotion's head collider
+
+    // How far over the floor the eyes are held: the head collider, or more where the view's near
+    // plane reaches further down. Held at only 0.15 m, the near plane's lower corners (0.1 m out,
+    // spread by the headset's wide FOV: about 0.19 m from the eye) went into the floor when you
+    // crouched and looked down, and showed the world from under the map.
+    float headClearanceM() {
+        float t2 = 0.0f;
+        for (uint32_t e = 0; e < 2; e++) {
+            const float down = std::tan(std::fabs(eyeXrFov[e].angleDown));
+            const float side = std::max(std::tan(std::fabs(eyeXrFov[e].angleLeft)), std::tan(std::fabs(eyeXrFov[e].angleRight)));
+            if (std::isfinite(down) && std::isfinite(side) && (down < 10.0f) && (side < 10.0f)) {
+                t2 = std::max(t2, down * down + side * side);
+            }
+        }
+        const float corner = float(setting("eye_near_m")) * std::sqrt(1.0f + t2);
+        return std::max(HeadRadiusM, corner + 0.01f);
+    }
     float standingEyeHeight() const {
         return standingEyeCalibrated ? standingEyeM : float(setting("standing_eye_height"));
     }
