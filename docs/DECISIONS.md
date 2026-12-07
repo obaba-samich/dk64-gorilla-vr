@@ -544,3 +544,28 @@ the simulator can show it, run before and after (new test aid `diag_abuse`):
   table, and a model over 64 bones read past the copy. The Kong stayed folded away in flat play
   if VR stopped during a first-person cutscene.
 Left alone (judgment calls, in the vault inbox): see the D49 notes there.
+
+### D50. Headset round 1: swimming by hand speed, the crouch view, HUD on the arms, the checklist in the game
+First headset feedback on D49 (Training Grounds, its dive barrel game):
+- Swimming felt very bad. The user gave a Gorilla Tag swimming script to try, which is now the
+  default: while either controller moves faster than 1 m/s, the body accelerates against the
+  two controllers' average velocity (Swim strength x it, a force on a 1 kg body); under the
+  surface the water pulls you down at 0.31 m/s^2; each controller buzzes from 1 m/s, harder up
+  to 10 m/s. MonkeSwim's constant slow-down and speed cap stay as drag and a limit, and
+  `swim_grip` keeps MonkeSwim's grip strokes. Headless: the scripted breaststroke reaches 6 m/s.
+  The water's sink built a hidden downward speed on a seabed the core doesn't see; the game
+  holding the Kong up now takes it away (as roofs take the upward speed).
+- Crouching still showed the world from under the map: the eyes were held 0.15 m over the
+  floor, but the near plane's lower corners reach about 0.19 m with the Quest's field of view.
+  The eyes are held over the floor by the near plane's reach now, and the floor is the highest
+  of five points round the eyes (0.2 m), for slopes and steps.
+- The HUD on the arms: with arm locomotion and the wrist HUD, the HUD image is split down the
+  middle, the left half (melons) a watch on the left wrist, the right half (counters) on the
+  right one.
+- The checklist in the game: a Checklist tab in the VR menu (the 117 headset tests), ticks saved
+  to `checklist.txt` beside vr.toml; holding the off hand's stick in for 0.6 s opens it straight
+  there as a smaller panel above that hand, for the other hand's pointer.
+- Tried and backed out: the main menu's barrels in 3D. Shown in stereo, both eyes had only the
+  leaf background; the barrels are not part of the 3D camera's image (they come through as 2D),
+  so it needs work in RT64's VR split, not the scene switch.
+- Not changed: the 2D/3D switch timing (not tested enough yet to say which switches are slow).

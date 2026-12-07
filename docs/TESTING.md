@@ -67,6 +67,9 @@ dumps and logs) · ⬜ not checked yet · ❌ known broken / not implemented
 | Hands let go of ledge sides | 🧪 | 123 contacts in 2 minutes instead of 2 (D29) |
 | Climbing a ledge / step by pulling down | ⬜ | wall contacts from floor-height steps; not exercised by the synthetic hands |
 | Flat walls stop the body | ⬜ | relies on the game's wall pass |
+| Swimming by the controllers' velocity (D50) | ✅ unit test, 🧪 | `diag_swim`: the scripted breaststroke reaches 6.0 m/s (cap 6.5), slow sink under water, no hidden sink on the seabed; unit tests for push, threshold, one hand, cap |
+| Checklist on the hand (D50) | ✅ unit test, 🧪 | the Checklist tab renders (panel dump, `diag_vr_menu_tab = 6`); ticks save, reload and clear (unit test). The hand-held panel and its stick hold need the headset |
+| HUD on the arms (D50) | ⬜ | logged (`HUD: split onto the arms`); Monado's null compositor draws no quads |
 | Swimming by the swimming motion (D47, D48) | 🧪 | `diag_swim`, no grips: speed builds to the 6.5 m/s cap and glides; into a wall the speed drops to what slides along it (D48); grips on: the same; Swim strength 0.2 with the smallest settings doesn't move (in the inbox). Unit tests for breaststroke, push down, glide, cap, averaging, look, grip mode, a stroke ending out of the water |
 | Fixed standing height, head kept over the floor (D47, D48) | 🧪 | `diag_height`: 7 recentres on tiptoe and crouched, origin always 1.55 m over the floor; eyes never under 0.15 m over the game floor in play (the hands on the floor hold you up first); the limit is measured under the eyes (D48) |
 | Slippery surfaces (Caves ice, slides) | ⬜ | surface 0xC slips (D20); not reached in the sim |
