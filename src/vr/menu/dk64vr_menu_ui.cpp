@@ -217,7 +217,7 @@ bool uiReady() {
     return state().created;
 }
 
-bool uiOpen(const dk64vr_settings_t &settings, const Facts &facts, double nowS, uint32_t navHeld) {
+bool uiOpen(const dk64vr_settings_t &settings, const Facts &facts, double nowS, uint32_t navHeld, bool checklist) {
     State &s = state();
     if (!s.created) {
         return false;
@@ -231,6 +231,9 @@ bool uiOpen(const dk64vr_settings_t &settings, const Facts &facts, double nowS, 
         s.access = std::make_unique<StructSettings>(&s.settings);
         s.model = std::make_unique<Model>(*s.access, facts);
         s.model->open(nowS, navHeld);
+        if (checklist) {
+            s.model->showFull(Tab::Checklist);   // straight to the checklist (held on the hand)
+        }
         s.facts = facts;
         s.in = FrameIn();
         s.in.nowS = nowS;

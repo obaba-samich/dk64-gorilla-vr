@@ -109,7 +109,7 @@ const char *dkHeightCompare(double worldScale);
 
 enum class Screen { Quick, Full };
 
-enum class Tab { Comfort, Controls, Hud, Display, Room, Testing, Count };
+enum class Tab { Comfort, Controls, Hud, Display, Room, Testing, Checklist, Count };
 
 class Model {
 public:

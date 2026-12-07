@@ -45,6 +45,7 @@
 #include "sfvr/sfvr_adjust.h"
 #include "sfvr/sfvr_perf.h"
 #include "../diag/dk64vr_diag.h"
+#include "../menu/dk64vr_checklist.h"
 #include "../menu/dk64vr_menu_ui.h"
 #include "../menu/dk64vr_warps.h"
 #include "xr_input.h"
@@ -168,6 +169,7 @@ public:
         const std::string settingsPath = (dataDir / "vr.toml").string();
         dk64vr_settings_load(&settings, settingsPath.c_str());
         logSettings();
+        menu::checklistLoad((dataDir / "checklist.txt").string().c_str());
 
         // Establish this before the loader enumerates implicit API layers or creates Vulkan.
         // Explicit 0 is a Valve-only diagnostic run; FDM and KHR rate features cannot coexist.
@@ -1307,7 +1309,7 @@ public:
             }
 
             if (panelShown && panelReady.load()) {
-                const float width = float(setting("panel_width"));
+                const float width = panelWidth();
                 const Pose panel = panelPose();
                 // DK Arcade and Jetpac: the same TV room around the screen
                 if (uiReady && (setting("cinema_room") != 0.0) && (gameState().scene == DK64VR_SCENE_ARCADE)) {
@@ -3163,6 +3165,28 @@ private:
 
         lastSample = s;
         publishHands(s, dt);
+        updateHandPanel();
+        {
+            // Hold the off hand's stick in for 0.6 s: the checklist on that hand (again: away).
+            const bool click = s.valid && ((dominantHand() == 0) ? s.rStickClick : s.lStickClick);
+            if (!click) {
+                checklistHoldS = 0.0;
+                checklistHoldFired = false;
+            }
+            else if (checklistHoldS == 0.0) {
+                checklistHoldS = displayS;
+            }
+            else if (!checklistHoldFired && (displayS - checklistHoldS >= 0.6)) {
+                checklistHoldFired = true;
+                sfvr_haptic_event(&input.haptics, SFVR_HAND_BOTH, SFVR_HAPTIC_UI_CLICK);
+                if (vrMenuOpen) {
+                    closeVrMenu("checklist hold");
+                }
+                else if (handPanelValid) {
+                    openVrMenu(r.navHeld, "checklist hold", true);
+                }
+            }
+        }
         if (r.vrMenuChord) {
             sfvr_haptic_event(&input.haptics, SFVR_HAND_BOTH, SFVR_HAPTIC_UI_CLICK);
             if (vrMenuOpen) {
@@ -3431,7 +3455,7 @@ private:
         return f;
     }
 
-    void openVrMenu(uint32_t navHeld, const char *why) {
+    void openVrMenu(uint32_t navHeld, const char *why, bool onHand = false) {
         if (vrMenuOpen) {
             return;
         }
@@ -3442,8 +3466,10 @@ private:
         }
 
         panelYawRad = quatYaw(headInOriginQ);  // placed in front of the head (standard.md section 3)
-        if (!menu::uiOpen(settings, menuFacts(), displayS, navHeld)) {
+        menuOnHand = onHand && handPanelValid;
+        if (!menu::uiOpen(settings, menuFacts(), displayS, navHeld, onHand)) {
             panelYawRad = 0.0f;
+            menuOnHand = false;
             return;
         }
 
@@ -3464,6 +3490,7 @@ private:
         menu::uiClose();
         vrMenuOpen = false;
         vrMenuShown = false;
+        menuOnHand = false;
         panelYawRad = 0.0f;
         menuPointerDown = false;
         mapper.ignoreHeld(lastSample);  // the B, View or chord press that closed it stays out of the game
@@ -3612,7 +3639,7 @@ private:
             { "closed", nav::Back, 0, "", false, nullptr },
         };
         const int tabOnly = int(setting("diag_vr_menu_tab"));
-        static const char *const tabActs[] = { "tab:0", "tab:1", "tab:2", "tab:3", "tab:4", "tab:5" };
+        static const char *const tabActs[] = { "tab:0", "tab:1", "tab:2", "tab:3", "tab:4", "tab:5", "tab:6" };
         static_assert(sizeof(tabActs) / sizeof(tabActs[0]) == size_t(menu::Tab::Count), "a tour stop per tab");
         const TourStep tabTour[] = {
             { "c-open", 0, 0, "", false, nullptr },
@@ -3708,7 +3735,35 @@ private:
         }
     }
 
+    // The checklist held on the hand: a smaller panel, kept above the off hand and turned to face
+    // the eyes (updateHandPanel), so the dominant hand's pointer ticks it.
+    float panelWidth() const {
+        return menuOnHand ? 0.34f : float(setting("panel_width"));
+    }
+
+    void updateHandPanel() {
+        handPanelValid = false;
+        Pose aim;
+        const int hand = 1 - dominantHand();
+        if (!input.aimPose(hand, aim)) {
+            return;
+        }
+        const Vec3 eye = { 0.5f * (eyeSubmitPose[0].p.x + eyeSubmitPose[1].p.x), 0.5f * (eyeSubmitPose[0].p.y + eyeSubmitPose[1].p.y) - headFloorLift,
+            0.5f * (eyeSubmitPose[0].p.z + eyeSubmitPose[1].p.z) };
+        const Vec3 c = { aim.p.x, aim.p.y + 0.16f, aim.p.z };
+        const float dx = c.x - eye.x, dz = c.z - eye.z;
+        if (dx * dx + dz * dz < 1e-6f) {
+            return;
+        }
+        handPanel.p = c;
+        handPanel.q = quatFromYaw(std::atan2(-dx, -dz));   // its face (+Z) towards the eyes
+        handPanelValid = true;
+    }
+
     Pose panelPose() const {
+        if (menuOnHand && handPanelValid) {
+            return handPanel;
+        }
         float sideYaw = 0.0f;
         if (vrMenuOpen) {
             const int side = int(setting("settings_page_side"));
@@ -3751,7 +3806,7 @@ private:
             const Pose panel = panelPose();
             const Vec3 handPos = quatRotate(panel.q, Vec3 { 0.25f, -0.3f, 0.0f });
             aim.p = { origin.p.x + handPos.x, origin.p.y + handPos.y, origin.p.z + handPos.z };
-            const float panelW = float(setting("panel_width"));
+            const float panelW = panelWidth();
             const float panelH = panelW * float(PanelHeight) / float(PanelWidth);
             const Vec3 target = tourAim ? quatRotate(panel.q, Vec3 { (diagPointerU - 0.5f) * panelW, (0.5f - diagPointerV) * panelH, 0.0f })
                                         : quatRotate(panel.q, Vec3 { 0.15f * panelW, 0.1f, 0.0f });
@@ -3773,7 +3828,7 @@ private:
         }
 
         const Pose panel = panelPose();
-        const float width = float(setting("panel_width"));
+        const float width = panelWidth();
         const float height = width * float(panelChain.height) / float(panelChain.width);
         const Quat inv = quatConj(panel.q);
         const Vec3 rel = { aim.p.x - panel.p.x, aim.p.y - panel.p.y, aim.p.z - panel.p.z };
@@ -4484,6 +4539,11 @@ private:
     bool standingEyeCalibrated = false;
     bool headFloorLogged = false;
     float headFloorLift = 0.0f;
+    bool menuOnHand = false;            // the VR menu is the checklist, held above the off hand
+    Pose handPanel;                     // where that is this frame
+    bool handPanelValid = false;
+    double checklistHoldS = 0.0;        // when the off hand's stick click went down (0: up)
+    bool checklistHoldFired = false;
     bool armHudLogged = false;         // how far the eyes were held up over the floor this frame (m)
     bool diagHeightOn = false;          // diag_height is moving the head this frame
     double diagHeightLogS = 0.0;

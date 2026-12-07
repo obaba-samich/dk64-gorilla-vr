@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "dk64vr_checklist.h"
 #include "dk64vr_input.h"
 #include "dk64vr_warps.h"
 
@@ -139,7 +140,7 @@ const char *dkHeightCompare(double worldScale) {
 
 namespace {
 
-enum class Kind { Seg, Toggle, Slider, Stepper, Height, Info, Action, Map };
+enum class Kind { Seg, Toggle, Slider, Stepper, Height, Info, Action, Map, Check };
 enum class Fmt { None, Pct, PctFlat, Metres, DegPerSec, Blink, Times1, Times2, Percent0, Offset, PctOff, Degrees2 };
 enum class When { Always, TurnOn, TurnSnap, TurnSmooth, Vignette, Hud, Cinema, FovOn, ResManual, Roomscale, ManualScale, Immersive };
 enum class Virt { None, MoveRef, ResAuto };
@@ -150,7 +151,7 @@ struct Opt {
     const char *tile;  // shorter label for a quick-menu tile (nullptr: the same)
 };
 
-const char *TabNames[] = { "Comfort", "Controls", "HUD &amp; menus", "Display &amp; performance", "Room", "Testing" };
+const char *TabNames[] = { "Comfort", "Controls", "HUD &amp; menus", "Display &amp; performance", "Room", "Testing", "Checklist" };
 static_assert(sizeof(TabNames) / sizeof(TabNames[0]) == size_t(Tab::Count), "a name for every tab");
 
 // PromptFont glyphs (recompinput/promptfont.h), Xbox names as the Frame controllers use them.
@@ -341,6 +342,10 @@ std::vector<Row> buildRows() {
         { "_unlock", nullptr, T, "Unlock everything", K::Action, {}, 0, 0, 0, F::None,
           "All Kongs, moves, guns, instruments, full ammo, oranges, crystals, film and melons. Saved with this file when the game saves: use a spare file.", W::Always, false, Virt::None, nullptr },
     };
+    // The headset checklist: a tick per test, kept in checklist.txt (not in vr.toml)
+    for (const ChecklistItem &c : kChecklist) {
+        rows.push_back({ c.id, nullptr, Tab::Checklist, c.text, K::Check, {}, 0, 0, 0, F::None, c.where, W::Always, false, Virt::None, nullptr });
+    }
     return rows;
 }
 
@@ -452,6 +457,9 @@ bool Model::rowFocusable(const Row &r) const {
 }
 
 double Model::rowValue(const Row &r) const {
+    if (r.kind == Kind::Check) {
+        return checklistDone(r.id) ? 1.0 : 0.0;
+    }
     switch (r.virt) {
         case Virt::MoveRef: return (settings.get("move_from_view") == 0.0) ? 3.0 : settings.get("move_relative");
         case Virt::ResAuto: return (settings.get("resolution_scale") == DK64VR_RESOLUTION_AUTO) ? 1.0 : 0.0;
@@ -460,6 +468,11 @@ double Model::rowValue(const Row &r) const {
 }
 
 void Model::setRow(const Row &r, double v) {
+    if (r.kind == Kind::Check) {
+        checklistSet(r.id, v != 0.0);
+        dirty = true;
+        return;
+    }
     switch (r.virt) {
         case Virt::MoveRef:
             if (v >= 3.0) {
@@ -514,6 +527,7 @@ void Model::adjust(const Row &r, int direction) {
             break;
         }
         case Kind::Toggle:
+        case Kind::Check:
             setRow(r, (direction > 0) ? 1.0 : 0.0);
             break;
         case Kind::Slider:
@@ -690,6 +704,10 @@ void Model::defaults(Tab tab, double now) {
 
         armedTab = -1;
         toast = std::string(TabNames[int(tab)]) + " set back to defaults";
+        if (tab == Tab::Checklist) {
+            checklistClear();
+            toast = "Checklist cleared";
+        }
         toastUntilS = now + 2.2;
     }
     else {
@@ -791,7 +809,7 @@ void Model::activate(const std::string &stop, double now, Effects &e) {
 
             setRow(*r, r->opts[(i + 1) % r->opts.size()].v);
         }
-        else if (r->kind == Kind::Toggle) {
+        else if ((r->kind == Kind::Toggle) || (r->kind == Kind::Check)) {
             setRow(*r, (rowValue(*r) != 0.0) ? 0.0 : 1.0);
         }
         else if (r->kind == Kind::Action) {
@@ -1007,6 +1025,8 @@ std::string Model::valueText(const std::string &rowId) const {
             return fmtValue(Fmt::None, v);
         case Kind::Toggle:
             return (v != 0.0) ? "On" : "Off";
+        case Kind::Check:
+            return (v != 0.0) ? "Done" : "To do";
         case Kind::Height:
             return dkHeightText(v);
         case Kind::Stepper:
@@ -1091,6 +1111,16 @@ std::string Model::renderRowControl(const Row &r, bool tile) const {
                 out += "<div class=\"" + c + "\"" + attrAct(a, en) + ">" + ((tile && o.tile) ? o.tile : o.label) + "</div>";
             }
             out += "</div>";
+            break;
+        }
+        case Kind::Check: {
+            const std::string a = "tog:" + std::string(r.id);
+            std::string c = cls(a, "p-tog");
+            if (v != 0.0) {
+                c += " on";
+            }
+
+            out += "<div class=\"" + c + "\"" + attrAct(a, en) + "><div class=\"tr\"><div class=\"kn\"></div></div><div class=\"tt\">" + (v != 0.0 ? "Done" : "To do") + "</div></div>";
             break;
         }
         case Kind::Toggle: {
@@ -1299,11 +1329,18 @@ std::string Model::renderFull() const {
     out += std::string("<div class=\"sp\"></div><div class=\"bump\"><span class=\"g\">") + GRB + "</span><span class=\"bt\">Next</span></div></div>";
 
     const bool armed = armedTab == int(curTab);
-    out += "<div class=\"vb-main\"><div class=\"vb-head\"><div class=\"h4\">" + std::string(TabNames[int(curTab)]) + "</div>";
+    std::string head = TabNames[int(curTab)];
+    if (curTab == Tab::Checklist) {
+        head += " (" + std::to_string(checklistDoneCount()) + " of " + std::to_string(kChecklistCount) + " done)";
+    }
+    out += "<div class=\"vb-main\"><div class=\"vb-head\"><div class=\"h4\">" + head + "</div>";
     std::string dc = cls("def", "p-btn small");
     dc += armed ? " armed" : "";
     dc += (focused == "def") ? " focus" : "";
-    out += "<div class=\"" + dc + "\" data-act=\"def\">" + (armed ? ("Reset " + std::string(TabNames[int(curTab)]) + "?") : std::string("Defaults")) + (focused == "def" ? Ring : "") + "</div></div>";
+    const bool checklist = curTab == Tab::Checklist;
+    const std::string defLabel = armed ? (checklist ? std::string("Clear every tick?") : ("Reset " + std::string(TabNames[int(curTab)]) + "?"))
+                                       : std::string(checklist ? "Clear ticks" : "Defaults");
+    out += "<div class=\"" + dc + "\" data-act=\"def\">" + defLabel + (focused == "def" ? Ring : "") + "</div></div>";
 
     char style[64];
     std::snprintf(style, sizeof(style), " style=\"margin-top: %.0fpx;\"", -scroll);  // in flow, so the list clips it
