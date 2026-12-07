@@ -620,6 +620,42 @@ static void test_smooth_turn_holds_the_hand(void) {
     CHECK(r.launches == 0, "turning threw the body");
 }
 
+static void test_swim_by_velocity(void) {
+    /* both controllers pulled back at 2 m/s for half a second: the body goes forward; slow hands
+     * (under 1 m/s) don't push, and the water sinks you slowly */
+    rig r;
+    float vz;
+    rig_init(&r, V(-4, -2, 6), V(4, -2, 6));
+    r.in.mode = GTL_MODE_WATER;
+    r.in.external_flight = 0;
+    r.in.swim_by_velocity = 1;
+    r.p.gravity = 0.0f;
+    r.p.buoyancy = 0.0f;
+    rig_start(&r, V(0, 50, 0));
+    r.in.hand_vel[0] = r.in.hand_vel[1] = V(0, 0, -2.0f * 15.0f);
+    rig_step(&r, 45, Z3, Z3, Z3);
+    vz = r.s.velocity.z;
+    CHECK(vz > 0.95f * 15.0f && vz < 1.2f * 15.0f, "half a second of 2 m/s strokes at strength 1.17: vz %f (about 1.07 m/s)", vz / 15.0f);
+    r.in.hand_vel[0] = r.in.hand_vel[1] = V(0, 0, -0.8f * 15.0f);
+    rig_step(&r, 45, Z3, Z3, Z3);
+    CHECK(r.s.velocity.z < vz, "slow hands still pushed: %f then %f", vz, r.s.velocity.z);
+    CHECK(r.s.velocity.y < 0.0f, "the water should sink you slowly: vy %f", r.s.velocity.y);
+    /* one hand alone gives half the push */
+    rig_init(&r, V(-4, -2, 6), V(4, -2, 6));
+    r.in.mode = GTL_MODE_WATER;
+    r.in.external_flight = 0;
+    r.in.swim_by_velocity = 1;
+    r.p.gravity = r.p.buoyancy = r.p.water_gravity = 0.0f;
+    rig_start(&r, V(0, 50, 0));
+    r.in.hand_vel[0] = V(0, 0, -2.0f * 15.0f);
+    rig_step(&r, 45, Z3, Z3, Z3);
+    CHECK(fabsf(r.s.velocity.z - 0.5f * vz) < 0.15f * 15.0f, "one hand: vz %f, both %f", r.s.velocity.z, vz);
+    /* never over the cap */
+    r.in.hand_vel[0] = r.in.hand_vel[1] = V(0, -40.0f * 15.0f, -40.0f * 15.0f);
+    rig_step(&r, 90, Z3, Z3, Z3);
+    CHECK(vlen_test(r.s.velocity) <= r.p.swim_max_speed + 0.01f, "over the cap: %f", vlen_test(r.s.velocity));
+}
+
 static void test_water_stroke_ends_out_of_water(void) {
     /* a stroke out to the side, out of the water, back in: a stroke straight back goes forward,
      * not on along the old stroke's direction */
@@ -798,6 +834,7 @@ int main(void) {
         { "head height", test_head_height },
         { "external flight", test_external_flight },
         { "history after a reset", test_history_after_reset },
+        { "swimming by the controllers' velocity", test_swim_by_velocity },
         { "a turn keeps the flight speed", test_turn_keeps_flight_speed },
         { "a smooth turn keeps the strokes", test_smooth_turn_keeps_stroking },
         { "a smooth turn holds the hand", test_smooth_turn_holds_the_hand },
