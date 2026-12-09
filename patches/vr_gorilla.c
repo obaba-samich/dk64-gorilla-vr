@@ -3074,6 +3074,7 @@ RECOMP_PATCH void func_global_asm_806F4D70(u8 playerIndex, f32 x, f32 y, f32 z, 
 // the game hides them as it always does.
 void func_global_asm_806F8BC4(s32 slot, u8 keep, s32 delay);   // slotQueueUpdate
 void func_global_asm_806F8CFC(s32 slot, s32 unused);           // slotQueueClearFlags
+void *func_global_asm_806FACE8(s32 slot);                       // slotQueueGetSpriteAsset
 
 static u32 vr_hud_kept;    // the counter slots this keeps up
 
@@ -3090,9 +3091,28 @@ static s32 vr_hud_slot_wanted(u8 *slot, s32 i) {
 void vr_hud_keep(s32 in_play) {
     static const u8 slots[] = { 0, 1, 2, 4, 5, 6, 7, 8 };
     u8 *queue = *(u8 **)VR_HUD_POINTER;
-    s32 want = in_play && recomp_vr_is_active() && vr_hands.hud_always && cc_number_of_players < 2
-        && character_change_array != NULL && !is_cutscene_active;
+    // The counters are only asked up once a map has been in play a second with its load pause
+    // over (the game rebuilds the counter queue as a map loads).
+    static s32 settle_map = -1, settle_frames;
+    s32 settled;
+    s32 want;
     s32 k;
+    if (current_map != settle_map) {
+        settle_map = current_map;
+        settle_frames = 0;
+        if (vr_hud_kept != 0) {
+            recomp_printf("[vr-hud] map changed with counters kept up (%X)\n", vr_hud_kept);
+        }
+        vr_hud_kept = 0;   // (that queue is gone with the map; nothing of it to clear)
+    }
+    if (!in_play || is_cutscene_active || *(s8 *)0x80744504 != 0) {   // gMapLoadPauseFrames
+        settle_frames = 0;
+    } else if (settle_frames < 60) {
+        settle_frames++;
+    }
+    settled = settle_frames >= 60;
+    want = settled && recomp_vr_is_active() && vr_hands.hud_always && cc_number_of_players < 2
+        && character_change_array != NULL;
     static u32 vr_hud_log;
     if ((++vr_hud_log % 1800) == 1 && in_play) {
         recomp_printf("[vr-hud] keep: want %d (active %d, setting %d, players %d, cutscene %d, queue %08X)", want,
@@ -3123,12 +3143,20 @@ void vr_hud_keep(s32 in_play) {
             if (i == 8 && current_map == 0xF) {
                 continue;   // (the game shows no golden bananas there, only their total)
             }
+            if (func_global_asm_806FACE8(i) == NULL) {
+                continue;   // no sprite for it now: Rambi and Enguarde have none (the game shows
+                            // no counters as them; asking one up crashed in the Rambi Arena)
+            }
             if (slot[0x06] == 0 || state == 0 || state == 3) {
+                if (!(vr_hud_kept & (1u << i))) {
+                    recomp_printf("[vr-hud] up: slot %d in map %d (state %d, value %08X)\n", i, current_map, state,
+                        *(u32 *)slot);
+                }
                 func_global_asm_806F8BC4(i, 1, 0);
             }
             vr_hud_kept |= 1u << i;
         } else if (!want && (vr_hud_kept & (1u << i))) {
-            func_global_asm_806F8CFC(i, 0);
+            func_global_asm_806F8CFC(i, 0);   // (play stopped in this map: a cutscene or the pause)
             vr_hud_kept &= ~(1u << i);
         }
     }
