@@ -90,6 +90,7 @@ static const sfvr_setting_key port_keys[] = {
 	// Diagnostic: after diag_gorilla's rowing, put the body by the nearest open barrel and move
 	// it in, for this many seconds (the log says whether the barrel took it). 0 = off.
 	{ "diag_barrel", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
+	{ "diag_carry", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
 	// Diagnostic: after diag_gorilla's rowing, a scripted head that walks off, crouches to the
 	// floor and recentres on tiptoe and crouched, for this many seconds (the log says how high
 	// the eyes stay over the game's floor). 0 = off.

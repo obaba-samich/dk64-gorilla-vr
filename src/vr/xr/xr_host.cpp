@@ -2923,6 +2923,42 @@ private:
                 h.diag_climb = 3;   // the game side: walk the body into the nearest open barrel
             }
         }
+        if ((setting("diag_carry") > 0.0) && stereoLatched && (diagGorillaStartS != 0.0) && !diagClimb) {
+            const double t = displayS - diagGorillaStartS - setting("diag_gorilla");
+            if ((t >= 0.0) && (t < setting("diag_carry"))) {
+                // a barrel by the hand (the game side puts the Kong by the nearest one): reach
+                // down to it, close the right grip, lift it, then swing forward and let go (a
+                // throw) or, every other time, let go held still (a drop). 4 s a go.
+                const int go = int(t / 4.0);
+                const float ph = float(std::fmod(t, 4.0));
+                auto ramp = [](float a, float b, float u) { return a + (b - a) * std::clamp(u, 0.0f, 1.0f); };
+                for (int i = 0; i < 2; i++) {
+                    h.hand[i][0] = h.head[0] + (i == 0 ? -0.35f : 0.05f);
+                    h.hand[i][1] = h.head[1] - 0.6f;
+                    h.hand[i][2] = h.head[2] + 0.05f;
+                    h.grip[i] = 0.0f;
+                }
+                if (ph < 1.2f) {
+                    h.hand[1][1] = h.head[1] + ramp(-0.6f, -1.3f, ph / 0.8f);
+                    h.hand[1][2] = h.head[2] + ramp(0.05f, -0.4f, ph / 0.8f);
+                    h.grip[1] = (ph > 1.0f) ? 1.0f : 0.0f;
+                }
+                else if (ph < 2.6f) {
+                    h.hand[1][1] = h.head[1] + ramp(-1.3f, -0.4f, (ph - 1.2f) / 1.0f);
+                    h.hand[1][2] = h.head[2] - 0.4f;
+                    h.grip[1] = 1.0f;
+                }
+                else if (ph < 3.0f) {
+                    const bool drop = (go % 2) == 1;
+                    h.hand[1][1] = h.head[1] - 0.4f;
+                    h.hand[1][2] = h.head[2] + (drop ? -0.4f : ramp(-0.2f, -0.8f, (ph - 2.6f) / 0.12f));
+                    h.grip[1] = (ph < 2.7f) ? 1.0f : 0.0f;
+                }
+                h.valid = 1;
+                h.diag_climb = 5;   // the game side: stand by the nearest barrel, keg, boulder or vase
+                diagClimb = true;
+            }
+        }
         if ((setting("diag_abuse") > 0.0) && stereoLatched && (diagGorillaStartS != 0.0) && !diagClimb) {
             const double t = displayS - diagGorillaStartS - setting("diag_gorilla");
             if ((t >= 0.0) && (t < setting("diag_abuse"))) {

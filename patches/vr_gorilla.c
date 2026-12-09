@@ -25,6 +25,12 @@ extern u8 current_character_index[];
 // floor under x,z below y (and the surface/water it found, read right after)
 u8 func_global_asm_8066635C(Actor *arg0, f32 x, f32 y, f32 z, f32 *arg4);
 u8 func_global_asm_80666AE0(void);
+void func_global_asm_80666AC4(s16 *yaw, s16 *pitch);   // collisionGetFloorTilt: the last floor's tilt
+// actorAppendCallback (target, source, event, subtype, ...): 0x2000 subtype 1 is "picked up",
+// subtype 0 "let go"; actorAppendLaunch (source, target, yaw, speedY, speedXZ): thrown
+void func_global_asm_80679200(Actor *target, Actor *source, s32 event, u8 subtype, s32 arg4, void *payload);
+s32 func_global_asm_80714464(void);
+void func_global_asm_8067A784(Actor *source, Actor *target, s16 yaw, f32 speed_y, s16 speed_xz);
 u8 func_global_asm_8066715C(f32 *arg0);
 // sin and cos of a 0..4095 heading
 f32 func_global_asm_80612794(s16 arg0);
@@ -1280,14 +1286,32 @@ static void vr_body_barrels(Actor *player) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Picking things up and throwing them with the hands. Barrels, TNT barrels, boulders, vases, steel
-// kegs and apples are carried the game's way (B next to one picks it up, B while carrying throws
-// it), so: a grip closing on one turns the Kong to it and presses B; while carrying, a grip
-// opening on a swing turns the Kong the way the hand went and presses B.
+// Picking things up and throwing them with the hands (an XR Interaction Toolkit grab, from a Unity
+// package the user sent: XRGrabInteractable with dynamic attach, instantaneous movement, throw on
+// detach smoothed over 0.25 s at 1.5 x the hand's speed, the collider off while held, and the
+// first hand keeping it). Barrels, TNT barrels, boulders, vases, steel kegs and apples: a grip
+// closing on one takes it in that hand, where the hand met it, and the Kong doesn't lift it (the
+// game's own carry put it over the Kong's head and needed a swing to let go of it). The object
+// gets the game's "picked up" event, so its own code turns its collision off and holds it still,
+// and each frame it goes where the hand is. Opening the grip throws it with the game's own launch
+// (so it flies, bounces and rolls along, and breaks on what it hits, as the game's throws do) at
+// the hand's speed, or, let go gently, drops it (the game's "let go").
+// While the game has the Kong carrying something anyway (its own B), an opening grip on a swing
+// still throws it the game's way.
 
 static u32 vr_extra_press;         // N64 buttons pressed for the hands this frame (to the host)
 static s32 vr_extra_frames;
 static f32 vr_prev_grip[2];
+static Actor *vr_carry[2];         // what each hand holds (Grab: XRGrabInteractable)
+static s32 vr_carry_type[2];       // its actor type, to see it's still the same actor
+static gtl_vec3 vr_carry_off[2];   // where the hand took it: the object minus the hand
+static gtl_vec3 vr_carry_last[2];  // the hand last frame
+#define VR_CARRY_SMOOTH 8          // frames of hand velocity the throw is smoothed over
+static gtl_vec3 vr_carry_vel[2][VR_CARRY_SMOOTH];
+static s32 vr_carry_vel_n[2];
+
+#define VR_THROW_SCALE 1.5f        // m_ThrowVelocityScale
+#define VR_THROW_MIN 1.5f          // m/s across the ground; slower is a drop (a game throw hops on forever)
 
 static s32 vr_is_throwable(s32 type) {
     return type == ACTOR_BARREL || type == ACTOR_TNT_BARREL || type == ACTOR_BOULDER || type == ACTOR_STEEL_KEG
@@ -1299,7 +1323,147 @@ static void vr_press(u32 buttons, s32 frames) {
     vr_extra_frames = frames;
 }
 
-static void vr_hand_carry(Actor *player) {
+// The object a hand holds is still there (not broken, despawned or another actor in its slot).
+static s32 vr_carry_alive(s32 h) {
+    s32 i, n = actor_count;
+    if (vr_carry[h] == NULL) {
+        return 0;
+    }
+    if (n > 256) {
+        n = 256;
+    }
+    for (i = 0; i < n; i++) {
+        if (actor_list[i] == vr_carry[h]) {
+            return (s32)vr_carry[h]->unk58 == vr_carry_type[h];
+        }
+    }
+    return 0;
+}
+
+static s32 vr_carry_alive_ptr(Actor *a) {
+    s32 i, n = actor_count;
+    if (n > 256) {
+        n = 256;
+    }
+    for (i = 0; i < n; i++) {
+        if (actor_list[i] == a) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static Actor *vr_carry_follow;     // the last object let go, logged for a second (bounces, rolls)
+static s32 vr_carry_follow_frames;
+
+static void vr_carry_drop_all(void) {
+    vr_carry_follow = NULL;
+    vr_carry[0] = vr_carry[1] = NULL;
+    vr_carry_vel_n[0] = vr_carry_vel_n[1] = 0;
+}
+
+// Let go of what hand h holds: thrown at the hand's smoothed speed, or dropped.
+static void vr_carry_release(Actor *player, s32 h, f32 dt) {
+    Actor *a = vr_carry[h];
+    gtl_vec3 v = { 0.0f, 0.0f, 0.0f };
+    f32 wsum = 0.0f, hs;
+    s32 i, n = vr_carry_vel_n[h] < VR_CARRY_SMOOTH ? vr_carry_vel_n[h] : VR_CARRY_SMOOTH;
+    vr_carry[h] = NULL;
+    vr_carry_vel_n[h] = 0;
+    if (!vr_carry_alive_ptr(a)) {
+        return;
+    }
+    vr_carry_follow = a;
+    vr_carry_follow_frames = 45;
+    // the throw smoothing: the last frames' hand velocity, the newest weighted most
+    for (i = 0; i < n; i++) {
+        f32 w = (f32)(n - i);
+        gtl_vec3 s0 = vr_carry_vel[h][i];
+        v.x += s0.x * w; v.y += s0.y * w; v.z += s0.z * w;
+        wsum += w;
+    }
+    if (wsum > 0.0f) {
+        v.x *= VR_THROW_SCALE / wsum; v.y *= VR_THROW_SCALE / wsum; v.z *= VR_THROW_SCALE / wsum;
+    }
+    hs = vr_sqrt(v.x * v.x + v.z * v.z);
+    if (hs < VR_THROW_MIN * vr_ws || dt <= 0.0f) {
+        func_global_asm_80679200(a, player, 0x2000, 0, 0, NULL);
+        recomp_printf("[vr-loco] hand %d drops actor type %d (%.1f m/s)\n", h, a->unk58, hs / vr_ws);
+        return;
+    }
+    {
+        // the game moves a thrown object speed x its scale / 6 units a frame
+        f32 scale = (a->animation_state != NULL && a->animation_state->scale_y > 0.0f) ? a->animation_state->scale_y : 0.15f;
+        f32 per = scale / 6.0f;
+        f32 sxz = hs * dt / per, sy = v.y * dt / per;
+        if (sxz > 400.0f) {
+            sxz = 400.0f;
+        }
+        if (sy > 400.0f) {
+            sy = 400.0f;
+        } else if (sy < -220.0f) {
+            sy = -220.0f;
+        }
+        func_global_asm_8067A784(player, a, vr_heading_to_game(vr_atan2(v.x, v.z)), sy, (s16)sxz);
+        recomp_printf("[vr-loco] hand %d throws actor type %d at %.1f m/s (up %.1f): speed %.0f, %.0f\n", h, a->unk58,
+            hs / vr_ws, v.y / vr_ws, sxz, sy);
+    }
+}
+
+static s32 vr_diag_carry_wait;     // diag_carry: frames until the Kong is put by a barrel again
+static s32 vr_diag_carry_map = -1;
+
+// diag_carry (the host scripts the hands): stand the Kong by the nearest barrel, keg, boulder or
+// vase, facing it, so the right hand's reach down lands on it.
+static void vr_diag_carry(Actor *player) {
+    s32 i, n = actor_count;
+    Actor *best = NULL;
+    f32 best_d2 = 1e12f;
+    if (vr_hands.diag_climb != 5 || vr_tag_settled <= 30 || vr_carry[0] != NULL || vr_carry[1] != NULL) {
+        return;
+    }
+    if (vr_diag_carry_wait > 0) {
+        vr_diag_carry_wait--;
+        return;
+    }
+    if (n > 256) {
+        n = 256;
+    }
+    for (i = 0; i < n; i++) {
+        Actor *a = actor_list[i];
+        f32 dx, dz;
+        if (a == NULL || a == player || (u32)a == 0xFFFFFFFF || !vr_is_throwable(a->unk58)) {
+            continue;
+        }
+        dx = a->x_position - player->x_position;
+        dz = a->z_position - player->z_position;
+        if (dx * dx + dz * dz < best_d2) {
+            best = a;
+            best_d2 = dx * dx + dz * dz;
+        }
+    }
+    if (best == NULL) {
+        if (vr_diag_carry_map != current_map) {
+            vr_diag_carry_map = current_map;
+            recomp_printf("[vr-loco] diag carry: nothing to pick up in map %d\n", current_map);
+        }
+        vr_diag_carry_wait = 120;
+        return;
+    }
+    {
+        f32 fx = vr_sin(vr_yaw + vr_hands.head_yaw), fz = vr_cos(vr_yaw + vr_hands.head_yaw);
+        f32 d = 0.4f * vr_ws;
+        player->x_position = best->x_position - fx * d;
+        player->z_position = best->z_position - fz * d;
+        player->y_position = best->y_position;
+        vr_initialised = 0;   // re-seat the hands on the new spot
+        recomp_printf("[vr-loco] diag carry: by actor type %d (was %.0f away) in map %d\n", best->unk58, vr_sqrt(best_d2),
+            current_map);
+    }
+    vr_diag_carry_wait = 120;   // a whole go (4 s) before looking again
+}
+
+static void vr_hand_carry(Actor *player, f32 dt) {
     s32 h, i, n = actor_count;
     if (vr_extra_frames > 0 && --vr_extra_frames == 0) {
         vr_extra_press = 0;
@@ -1307,30 +1471,101 @@ static void vr_hand_carry(Actor *player) {
     if (n > 256) {
         n = 256;
     }
+    vr_diag_carry(player);
+    if (vr_carry_follow != NULL && vr_carry_follow_frames > 0) {
+        if (!vr_carry_alive_ptr(vr_carry_follow)) {
+            recomp_printf("[vr-loco] let go: gone (broke)\n");
+            vr_carry_follow = NULL;
+        } else if ((--vr_carry_follow_frames % 9) == 0) {
+            recomp_printf("[vr-loco] let go: at %.0f %.0f %.0f, state %d\n", vr_carry_follow->x_position,
+                vr_carry_follow->y_position, vr_carry_follow->z_position, vr_carry_follow->control_state);
+        }
+    }
     for (h = 0; h < 2; h++) {
         f32 g = vr_hands.grip[h];
         s32 closed = g > 0.6f && vr_prev_grip[h] <= 0.6f;
         s32 opened = g <= 0.4f && vr_prev_grip[h] > 0.4f;
+        gtl_vec3 hand = vr_loco.hand[h].pos;
         vr_prev_grip[h] = g;
+        if (vr_carry[h] != NULL) {
+            if (!vr_carry_alive(h)) {
+                recomp_printf("[vr-loco] hand %d: what it held is gone\n", h);
+                vr_carry[h] = NULL;
+                vr_carry_vel_n[h] = 0;
+            } else if (opened || vr_state_carrying(player->control_state)) {
+                vr_carry_release(player, h, dt);
+            } else {
+                Actor *a = vr_carry[h];
+                if (dt > 0.0f) {
+                    gtl_vec3 hv;
+                    hv.x = (hand.x - vr_carry_last[h].x) / dt;
+                    hv.y = (hand.y - vr_carry_last[h].y) / dt;
+                    hv.z = (hand.z - vr_carry_last[h].z) / dt;
+                    for (i = VR_CARRY_SMOOTH - 1; i > 0; i--) {
+                        vr_carry_vel[h][i] = vr_carry_vel[h][i - 1];
+                    }
+                    vr_carry_vel[h][0] = hv;
+                    vr_carry_vel_n[h]++;
+                }
+                // instantaneous: it's where the hand is, as far from it as when it was taken
+                a->x_position = hand.x + vr_carry_off[h].x;
+                a->y_position = hand.y + vr_carry_off[h].y;
+                a->z_position = hand.z + vr_carry_off[h].z;
+                a->unkB8 = 0.0f;
+                a->y_velocity = 0.0f;
+                if ((vr_frame % 30) == 0) {
+                    recomp_printf("[vr-loco] hand %d holds actor type %d at %.0f %.0f %.0f (state %d)\n", h, a->unk58,
+                        a->x_position, a->y_position, a->z_position, a->control_state);
+                }
+            }
+            vr_carry_last[h] = hand;
+            continue;
+        }
+        vr_carry_last[h] = hand;
         if (vr_extra_frames > 0) {
             continue;
         }
         if (closed && !vr_state_carrying(player->control_state)) {
+            Actor *best = NULL;
+            f32 best_d2 = 1e9f, near_d2 = 1e12f, near_dy = 0.0f;
+            s32 near_type = -1;
             for (i = 0; i < n; i++) {
                 Actor *a = actor_list[i];
-                f32 dx, dz, dy;
-                if (a == NULL || a == player || (u32)a == 0xFFFFFFFF || !vr_is_throwable(a->unk58)) {
-                    continue;
+                f32 dx, dz, dy, d2;
+                if (a == NULL || a == player || (u32)a == 0xFFFFFFFF || !vr_is_throwable(a->unk58)
+                    || a == vr_carry[1 - h]) {
+                    continue;   // (the first hand keeps it: the other can't take it)
                 }
-                dx = vr_loco.hand[h].pos.x - a->x_position;
-                dz = vr_loco.hand[h].pos.z - a->z_position;
-                dy = vr_loco.hand[h].pos.y - a->y_position;
-                if (dx * dx + dz * dz < 26.0f * 26.0f && dy > -12.0f && dy < 42.0f) {
-                    player->y_rotation = vr_heading_to_game(vr_atan2(a->x_position - player->x_position, a->z_position - player->z_position));
-                    vr_press(GST_N64_B, 3);
-                    recomp_printf("[vr-loco] hand %d picks up actor type %d\n", h, a->unk58);
-                    break;
+                if (a->control_state != 0 && a->control_state != 2) {
+                    continue;   // only one at rest or settling: not flying, broken or waiting to come back
                 }
+                dx = hand.x - a->x_position;
+                dz = hand.z - a->z_position;
+                dy = hand.y - a->y_position;
+                d2 = dx * dx + dz * dz;
+                if (d2 < near_d2) {
+                    near_d2 = d2;
+                    near_dy = dy;
+                    near_type = a->unk58;
+                }
+                if (d2 < 20.0f * 20.0f && dy > -20.0f && dy < 34.0f && d2 < best_d2) {   // (a boulder's centre sits 13 over the floor the hand meets)
+                    best = a;
+                    best_d2 = d2;
+                }
+            }
+            if (best == NULL && near_type >= 0 && near_d2 < 80.0f * 80.0f) {
+                recomp_printf("[vr-loco] hand %d grips by actor type %d but misses it: %.0f units across, %.0f up\n", h,
+                    near_type, vr_sqrt(near_d2), near_dy);
+            }
+            if (best != NULL) {
+                vr_carry[h] = best;
+                vr_carry_type[h] = best->unk58;
+                vr_carry_off[h].x = best->x_position - hand.x;
+                vr_carry_off[h].y = best->y_position - hand.y;
+                vr_carry_off[h].z = best->z_position - hand.z;
+                vr_carry_vel_n[h] = 0;
+                func_global_asm_80679200(best, player, 0x2000, 1, 0, NULL);
+                recomp_printf("[vr-loco] hand %d takes actor type %d (%.0f units off)\n", h, best->unk58, vr_sqrt(best_d2));
             }
         } else if (opened && vr_state_carrying(player->control_state) && player->control_state != 71) {
             gtl_vec3 v = vr_play_to_world(vr_hands.hand_vel[h], vr_ws);
@@ -1407,6 +1642,7 @@ void vr_gorilla_pre_frame(void) {
         vr_seen_map = current_map;
         vr_barrel_inside = NULL;
         vr_barrel_left = NULL;
+        vr_carry_drop_all();   // (the actors are gone with the map)
     }
     vr_test_requests(player);
     vr_update_pov(player);
@@ -1420,6 +1656,17 @@ void vr_gorilla_pre_frame(void) {
         vr_grip_held[0] = vr_grip_held[1] = 0;
         vr_grip_climbing = 0;
         vr_swim_expect_valid = 0;
+        {
+            // and what the hands held is let go (the game's way: it drops), not left in the air
+            s32 h;
+            for (h = 0; h < 2; h++) {
+                if (vr_carry[h] != NULL && player != NULL && vr_carry_alive(h)) {
+                    func_global_asm_80679200(vr_carry[h], player, 0x2000, 0, 0, NULL);
+                    recomp_printf("[vr-loco] hand %d lets go of actor type %d (the arms stopped)\n", h, vr_carry[h]->unk58);
+                }
+            }
+            vr_carry_drop_all();
+        }
         // a press the hands queued (B to pick up, Z to let go) runs out here too: it only counted
         // down while the arms drove, so in a barrel it stayed held the whole time
         if (vr_extra_frames > 0 && --vr_extra_frames == 0) {
@@ -1909,7 +2156,7 @@ void vr_gorilla_pre_frame(void) {
         vr_fly_expect = vr_loco.body;
     }
     vr_body_barrels(player);
-    vr_hand_carry(player);
+    vr_hand_carry(player, dt);
     vr_gorilla_gestures(player, &in, dt);
     vr_tag_anywhere(player);
     // a Kong swap can replace the player actor
