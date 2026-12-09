@@ -147,11 +147,17 @@ typedef struct VrSweepCtx {
 
 static VrSweepCtx vr_sweep_ctx;
 static u8 vr_last_surface;
+static s16 vr_last_tilt;   // the last floor's tilt pitch (0x400 flat, 4096 to a turn)
 
 static s32 vr_floor_at(Actor *player, f32 x, f32 z, f32 from_y, f32 *out) {
     f32 y = from_y;
     u8 found = func_global_asm_8066635C(player, x, from_y, z, &y);
     vr_last_surface = func_global_asm_80666AE0();
+    {
+        s16 yaw = 0;
+        vr_last_tilt = 0x400;
+        func_global_asm_80666AC4(&yaw, &vr_last_tilt);
+    }
     if (!found || y > from_y) {
         return 0;
     }
@@ -161,11 +167,18 @@ static s32 vr_floor_at(Actor *player, f32 x, f32 z, f32 from_y, f32 *out) {
 
 // Surface 0xC is the game's slippery floor (ice and slides: it gets the slide sound and keeps
 // a slide going above 40 speed; decomp playerStateEnterSlideBrake, playerUpdateSlopeSlidePhysics).
-// Hands slide on it; everything else grips fully.
+// Hands slide on it, and on the slopes the game slides the Kong down: a floor triangle more than
+// 45 degrees steep (collisionTriangleSlopeClass's steep class; its tilt pitch is 0x400 when flat,
+// so under 0x200 or over 0x600). They used to grip there like on flat ground, so the slopes and
+// the sides of slides the Kong can't walk up climbed by hand. Everything else grips fully.
 #define VR_SURFACE_SLIPPERY 0xC
 
-static f32 vr_surface_slip(u8 surface) {
-    return surface == VR_SURFACE_SLIPPERY ? 0.85f : 0.0f;
+static f32 vr_surface_slip(u8 surface, s16 tilt) {
+    s32 pitch = tilt & 0xFFF;
+    if (surface == VR_SURFACE_SLIPPERY || pitch < 0x200 || pitch > 0x600) {
+        return 0.85f;
+    }
+    return 0.0f;
 }
 
 // Is a sphere of radius r at p touching geometry? If so, fill the normal.
@@ -179,7 +192,7 @@ static s32 vr_touching(VrSweepCtx *c, gtl_vec3 p, gtl_vec3 came_from, f32 r, gtl
         return 0;
     }
     hit->surface = vr_last_surface;
-    hit->slip = vr_surface_slip(vr_last_surface);
+    hit->slip = vr_surface_slip(vr_last_surface, vr_last_tilt);
     if (floor > p.y - r + r * 1.5f) {
         // The floor top here is well above the sphere's bottom: we're in a step's side. Its
         // outward normal points to where the floor drops away: look around at the sphere's
@@ -2202,7 +2215,7 @@ void vr_gorilla_pre_frame(void) {
             if (ev.hand_contact[h]) {
                 f32 strength = ev.contact_speed[h] / (2.0f * vr_ws);
                 vr_body.haptic[h] = (s32)(20.0f + 80.0f * (strength > 1.0f ? 1.0f : strength));
-                recomp_printf("[vr-loco] hand %d on surface %d\n", h, vr_loco.hand[h].surface);
+                recomp_printf("[vr-loco] hand %d on surface %d (slip %.2f)\n", h, vr_loco.hand[h].surface, vr_loco.hand[h].slip);
             }
         }
         vr_tag_buzz = 0;
