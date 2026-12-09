@@ -202,6 +202,7 @@ void vr_frame_hook(void) {
     vr_state.sky_dome = vr_sky_dome_drawn;
     vr_sky_dome_drawn = 0;
     vr_gorilla_post_frame();
+    vr_hud_keep(scene == VR_SCENE_GAMEPLAY || scene == VR_SCENE_FIRST_PERSON);
     recomp_vr_publish_game_state(&vr_state);
 
     active = recomp_vr_is_active();

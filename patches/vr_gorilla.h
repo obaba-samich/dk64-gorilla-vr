@@ -42,6 +42,7 @@ typedef struct VrHands {
     f32 head_look_up;
     s32 swim_grip;
     f32 swim_accel;
+    s32 hud_always;
 } VrHands;
 
 typedef struct VrBody {
@@ -86,6 +87,8 @@ DECLARE_FUNC(void, recomp_vr_publish_body, const struct VrBody*);
 void vr_gorilla_pre_frame(void);
 // Once per game frame, after the frame is built (vr_frame_hook).
 void vr_gorilla_post_frame(void);
+// The wrist HUD: the game's counters and melons stay up through play (in_play: gameplay or first person).
+void vr_hud_keep(s32 in_play);
 // Draws the hands; called right after the world in the frame's display list.
 Gfx *vr_gorilla_draw_hands(Gfx *dl);
 // The player's bone matrices, just before its model is drawn. In first person returns a copy

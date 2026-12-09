@@ -3078,6 +3078,7 @@ private:
         h.tag_anywhere = (setting("tag_anywhere") != 0.0) ? 1 : 0;
         h.real_arms = (setting("real_arms") != 0.0) ? 1 : 0;
         h.swim_grip = (setting("swim_grip") != 0.0) ? 1 : 0;
+        h.hud_always = ((setting("wrist_hud") != 0.0) && (setting("hud_visible") != 0.0)) ? 1 : 0;
         h.swim_accel = float(setting("swim_accel"));
         // a counter, so the game (30 Hz) can't miss one between display frames
         h.diag_tag = 0;

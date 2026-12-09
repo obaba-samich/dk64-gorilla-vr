@@ -62,6 +62,7 @@ typedef struct dk64vr_hands {
     float head_look_up;      // sine of the head's pitch (1 straight up): swimming heads that way
     int32_t swim_grip;       // swimming: a closed grip strokes (MonkeSwim's trigger); 0: any movement
     float swim_accel;        // swimming: speed gained per second per hand speed (MonkeSwim 1.17)
+    int32_t hud_always;      // the HUD is on the wrists: the game keeps its counters and melons up
 } dk64vr_hands;
 
 // Game to host, once per game frame. Game units, world space.

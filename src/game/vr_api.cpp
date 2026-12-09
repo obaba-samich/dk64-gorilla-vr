@@ -212,7 +212,7 @@ extern "C" void recomp_vr_take_hud_diag(uint8_t* rdram, recomp_context* ctx) {
 #include "../src/vr/include/dk64vr_gorilla.h"
 
 static_assert(sizeof(dk64vr_hands) % 4 == 0 && sizeof(dk64vr_body) % 4 == 0, "word structs");
-static_assert(sizeof(dk64vr_hands) == 4 * 58, "hands layout changed; update patches/vr_gorilla.h");
+static_assert(sizeof(dk64vr_hands) == 4 * 59, "hands layout changed; update patches/vr_gorilla.h");
 static_assert(sizeof(dk64vr_body) == 4 * 28, "body layout changed; update patches/vr_gorilla.h");
 
 namespace {
@@ -251,6 +251,7 @@ extern "C" void recomp_vr_get_hands(uint8_t* rdram, recomp_context* ctx) {
     if (!dk64vr_is_active()) {
         out->valid = 0;
         out->gorilla = 0;
+        out->hud_always = 0;
     }
 }
 

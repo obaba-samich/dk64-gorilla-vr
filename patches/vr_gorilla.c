@@ -3062,3 +3062,86 @@ RECOMP_PATCH void func_global_asm_806F4D70(u8 playerIndex, f32 x, f32 y, f32 z, 
         }
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// The wrist HUD keeps the stats up (the user: the melons and all the counters always show, on the
+// arms). The game shows a counter for a few seconds when it changes (its slot queue, gSlotQueue at
+// 0x80754280: 15 slots of 0x30 bytes, `visible` at 0x06 keeps one up until cleared, `state` at 0x20,
+// 0 hidden to 3 fading out) and the melons the same way (the player slot's health HUD: flags 0x2E2,
+// mode 0x2E4, 0 hidden, 1 showing, 2 shown, 3 hiding, and its timer 0x2E5). In play with the wrist
+// HUD on, the counters are asked up and kept (the game's own "show and keep") and the melons'
+// timer never runs out; out of play (cutscenes, menus, the pause) the ones kept up are let go, so
+// the game hides them as it always does.
+void func_global_asm_806F8BC4(s32 slot, u8 keep, s32 delay);   // slotQueueUpdate
+void func_global_asm_806F8CFC(s32 slot, s32 unused);           // slotQueueClearFlags
+
+static u32 vr_hud_kept;    // the counter slots this keeps up
+
+static s32 vr_hud_slot_wanted(u8 *slot, s32 i) {
+    u16 *value = *(u16 **)slot;
+    if (i == 0 || i == 1 || i == 8) {
+        return 1;          // coloured bananas, coins, golden bananas: always
+    }
+    // ammo, oranges, crystals, film, instrument: once there's some (a camera with no film yet,
+    // say, isn't a counter of nothing on the arm)
+    return value != NULL && *value != 0;
+}
+
+void vr_hud_keep(s32 in_play) {
+    static const u8 slots[] = { 0, 1, 2, 4, 5, 6, 7, 8 };
+    u8 *queue = *(u8 **)VR_HUD_POINTER;
+    s32 want = in_play && recomp_vr_is_active() && vr_hands.hud_always && cc_number_of_players < 2
+        && character_change_array != NULL && !is_cutscene_active;
+    s32 k;
+    static u32 vr_hud_log;
+    if ((++vr_hud_log % 1800) == 1 && in_play) {
+        recomp_printf("[vr-hud] keep: want %d (active %d, setting %d, players %d, cutscene %d, queue %08X)", want,
+            recomp_vr_is_active(), vr_hands.hud_always, cc_number_of_players, is_cutscene_active, (u32)queue);
+        if (queue != NULL) {
+            for (k = 0; k < 9; k++) {
+                recomp_printf(" %d:%d/%d", k, *(s32 *)(queue + k * 0x30 + 0x20), queue[k * 0x30 + 0x06]);
+            }
+        }
+        if (character_change_array != NULL) {
+            u8 *ps = (u8 *)character_change_array;
+            recomp_printf(" melons mode %d flags %X timer %d reveal %d active %d count %d pause %X loadpause %d trans %d",
+                ps[0x2E4], *(u16 *)(ps + 0x2E2), ps[0x2E5], *(u16 *)(ps + 0x2E0), ps[0], D_global_asm_807FC950[0x2FC],
+                *(u32 *)0x807FBB60, *(s8 *)0x80744504, func_global_asm_80714464());
+            recomp_printf(" screenflags %X letterbox %d", *(u8 *)0x8076A0B1, *(u8 *)0x8076A0B3);
+        }
+        recomp_printf("\n");
+    }
+    if (queue == NULL) {
+        vr_hud_kept = 0;
+        return;
+    }
+    for (k = 0; k < (s32)sizeof(slots); k++) {
+        s32 i = slots[k];
+        u8 *slot = queue + i * 0x30;
+        s32 state = *(s32 *)(slot + 0x20);
+        if (want && vr_hud_slot_wanted(slot, i)) {
+            if (i == 8 && current_map == 0xF) {
+                continue;   // (the game shows no golden bananas there, only their total)
+            }
+            if (slot[0x06] == 0 || state == 0 || state == 3) {
+                func_global_asm_806F8BC4(i, 1, 0);
+            }
+            vr_hud_kept |= 1u << i;
+        } else if (!want && (vr_hud_kept & (1u << i))) {
+            func_global_asm_806F8CFC(i, 0);
+            vr_hud_kept &= ~(1u << i);
+        }
+    }
+    if (want) {
+        u8 *ps = (u8 *)character_change_array;
+        u8 mode = ps[0x2E4];
+        if (*(u16 *)(ps + 0x2E2) & 0x20) {
+            return;            // the game has the melons switched off here
+        }
+        if (mode == 2) {
+            ps[0x2E5] = 50;    // shown: its timer starts over, so it never hides
+        } else if (mode == 0 || mode == 3) {
+            *(u16 *)(ps + 0x2E2) |= 1;   // hidden or hiding: shown again (the game's own request)
+        }
+    }
+}
