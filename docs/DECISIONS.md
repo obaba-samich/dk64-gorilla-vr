@@ -569,3 +569,34 @@ First headset feedback on D49 (Training Grounds, its dive barrel game):
   leaf background; the barrels are not part of the 3D camera's image (they come through as 2D),
   so it needs work in RT64's VR split, not the scene switch.
 - Not changed: the 2D/3D switch timing (not tested enough yet to say which switches are slow).
+
+### D51. Headset round 2: pause, climbing, steep walls, picking up barrels, the arm HUD, 3D sooner
+Second headset feedback (on WiVRn), with a Gorilla Tag Climbing script and a grab package:
+- Pausing froze VR until unpause: the host still had the body's stick lock on (the body
+  published before the pause), so the pause menu never got the stick. The game's own menus
+  (pause, title and file screens, DK Arcade, Jetpac) now get the stick and buttons as they are.
+- Climbing was "terrible". Following the Climbing script: a grip holds only where the hand
+  touches (it held anywhere you'd been near before), a held grip lets go below 0.4 (a light
+  squeeze wavering round 0.6 dropped it mid-pull), and letting go of a climb keeps half the
+  hand's speed (the script's `HandVelocity * 0.5`), not a throw's full boost.
+- Some walls weren't slippery: only the game's slippery surface slid. Hands now slip (0.85) on
+  any triangle over 45 degrees, the game's own class for sliding the Kong down.
+- Picking up barrels: the grab package (an XRGrabInteractable) as the model. A grip closing
+  within reach of a barrel, TNT barrel, boulder, vase, keg or apple takes it (the game's own
+  "picked up" event, so the game's carry state and sounds run), it follows the hand where it was
+  taken, and letting go throws it with the hand's last speed (x1.5) through the game's own throw,
+  so it bounces, rolls and breaks the game's way; under 1.5 m/s it's dropped. Only objects at
+  rest or settling can be taken.
+- The arm HUD always shows: the melons and the counters (coloured bananas, coins, golden
+  bananas always; ammo, oranges, crystals, film, instrument when you have any) are kept up
+  through play while the wrist HUD is on. Found on the way: the hidden cutscene bars (D34)
+  skipped the bars' retract countdown too, which the game reads as "bars still up" and draws no
+  melons; it counts down again, which brings the melons back after any cutscene, wrist HUD or not.
+  The game has no counter sprites for Rambi or Enguarde, so none are kept up while you're one
+  (asking one up crashed in the Rambi Arena), nor in a map's first second.
+- 3D took long going into the game: the fade into a game map is drawn by the game camera for
+  most of a second before the scene says gameplay. Into a game map (not the menus, title, arcade
+  or DK Theatre), it's 3D as soon as the camera draws mid-fade: about 0.8 s sooner from the main
+  menu, headless. Transitions within the game were already live (D46).
+- Not done: the main menu's barrels in 3D. They reach RT64 as flat 2-triangle quads, so it needs
+  RT64 work (where the menu's barrels are drawn), not the scene switch.

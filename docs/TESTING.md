@@ -93,6 +93,13 @@ dumps and logs) · ⬜ not checked yet · ❌ known broken / not implemented
 | vr.toml under a comma-decimal locale (D49) | ✅ unit test, 🧪 | `LC_ALL=de_DE.UTF-8`: before, 60 values reset and the file rewritten as `1,15.0`; after, values kept, dots kept |
 | Shallow water isn't swimming (D49) | 🧪 | a temporary change to `diag_swim` dropped DK into 9 units of water: before, the depth rule said swimming (and once hopping, the Kong floated); after, it walks (state 12) and deep water still swims at the surface (78) and under it (79) |
 | 22-minute soak, everything at once (D49) | 🧪 | rowing with `diag_abuse` and a smooth turn held every 8 s: 1077 broken-input phases, 326 throws (none over the 6.5 m/s cap), no crash or NaN, frame time flat at 1.3 ms in every quarter, memory 215 to 218 MB |
+| Pause gets the stick (D51) | 🧪 | `diag_start_at`: `input: the stick reaches the pause (1.00 0.00)`; before, the body's stick lock zeroed it and the menu sat still |
+| Climb release at half speed, grip rules (D51) | ✅ unit test, 🧪 | `diag_climb`: hand over hand to +129 (+121 and +127 the last two rounds), releases 0.5 m/s, not a throw |
+| Hands slip on steep slopes (D51) | ⬜ | contact lines show the slip; the scripted hands met no slope over 45 degrees |
+| Barrels in the hands (D51) | 🧪 | `diag_carry` on DK Isles' boulders and Aztec's vases: takes, throws at 2.3-3.1 m/s (flying, state 3, rolling ~2.7 units a frame), drops when slow (settling, state 2); world_scale 5 and 40 the same; boulders missed until the reach went 20 units under |
+| Arm HUD always up, melons after a cutscene (D51) | 🧪 | HUD dumps 36-46 s into play: all counters, and the melons once the letterbox countdown ran again (it sat at 255 after the intro); 7 minutes of play all kept up; `hud_visible = false` keeps nothing |
+| No counters as Rambi or Enguarde (D51) | 🧪 | warp tour into the Rambi Arena crashed with the counters kept up (no sprite for Rambi); now skipped, the tour plays through |
+| 3D mid-fade into a game map (D51) | 🧪 | main menu into the intro: 3D 1.32 s into the fade, not 2.14 s; `live_transitions = false` waits as before |
 | Switch latches at 90 and 240 Hz (D49) | 🧪 | warp tours with `XRT_COMPOSITOR_NULL_FPS=90` / `240`: one switch per change; the one-game-frame flips the fix is for weren't seen headless either way |
 
 ## Abilities
@@ -148,6 +155,14 @@ with each build. Results go here, per level:
 - `diag_abuse = 120` (after `diag_gorilla`): keeps rowing and, every 12 s, loses one hand's
   tracking, then both, puts both hands in one place, jumps a hand 30 m and 10 km for a few
   frames and stalls the host 300 ms. Look for `diag abuse:` phases, no NaN, sane `launch` speeds.
+- `diag_carry = 60` (after `diag_gorilla`): the Kong is stood by the nearest barrel, boulder or
+  vase every 2 s; the right hand reaches down, grips, lifts and throws (every other go, drops).
+  Look for `hand 1 takes actor`, `throws ... m/s` or `drops`, `let go: at ... state 3` (flying)
+  and `grips by ... but misses it` (out of reach).
+- `diag_start_at`: Start is held 0.2 s, then the stick pushed right 2 s later. Look for
+  `input: the stick reaches the pause`.
+- `[vr-hud] keep` every 30 s in play: what the wrist HUD keeps up (each counter's state, the
+  melons' mode, the letterbox countdown, which must be 0).
 - `diag_climb = 180` (after `diag_gorilla`): each map, the Kong is put by the nearest climbable and
   climbs hand over hand with the grips. Look for `diag climb: y ... holding 1` going up.
 - `diag_swim = 150` (after `diag_gorilla`): finds deep water near the start, drops in and
