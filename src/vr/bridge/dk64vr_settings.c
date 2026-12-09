@@ -158,6 +158,9 @@ static const sfvr_setting_key port_keys[] = {
 	// The pause menu floating over the 3D world (its last frame held around you; DK64 draws no
 	// world while paused). Off: the held world dimmed, with the flat panel in front.
 	{ "pause_overlay", SFVR_SETTING_BOOL, 1.0, 0.0, 1.0, NULL },
+	// Immersive cutscenes: a shot looking steeply up or down (over 28 degrees) plays on the cinema
+	// screen, since levelling it (level_pitch) would aim you away from its subject.
+	{ "steep_shots_cinema", SFVR_SETTING_BOOL, 1.0, 0.0, 1.0, NULL },
 	// Stereo depth of the cinema: on-screen separation of a point at infinity as a fraction of
 	// the eye distance. The scene sits behind the screen plane (lesson 82). 0 = flat.
 	{ "cinema_depth", SFVR_SETTING_FLOAT, 0.6, 0.0, 1.0, NULL },
