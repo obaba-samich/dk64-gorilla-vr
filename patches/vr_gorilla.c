@@ -1707,7 +1707,15 @@ void vr_gorilla_pre_frame(void) {
     {
         f32 dx = player->x_position - vr_climb_x, dz = player->z_position - vr_climb_z;
         s32 near = !vr_scripted && (vr_climb_seen > 0 || vr_grip_climbing) && (dx * dx + dz * dz < 40.0f * 40.0f);
-        s32 g0 = vr_hands.grip[0] > 0.6f, g1 = vr_hands.grip[1] > 0.6f;
+        // a grip closes at 0.6 and, once it holds, opens below 0.4 (a light squeeze that wavers
+        // round 0.6 dropped the climb mid-pull)
+        s32 g0 = vr_hands.grip[0] > (vr_grip_held[0] ? 0.4f : 0.6f), g1 = vr_hands.grip[1] > (vr_grip_held[1] ? 0.4f : 0.6f);
+        if (vr_carry[0] != NULL) {
+            g0 = 0;   // a hand holding a barrel isn't climbing
+        }
+        if (vr_carry[1] != NULL) {
+            g1 = 0;
+        }
         u8 st = player->control_state;
         if (st == 87 || st == 88 || st == 99) {
             near = 0;   // a vine: the game swings you (see above)
@@ -1755,12 +1763,13 @@ void vr_gorilla_pre_frame(void) {
             }
         }
         {
-            // Which hands hold: one that's holding keeps its place; one closing anew holds only
-            // on the climbable itself (or anywhere by where the game held the Kong, to start).
-            // Holding on wherever you were near once let you climb on up into the sky over a
-            // tree (headless: +1945 units over DK Isles).
-            s32 hold0 = g0 && (vr_grip_held[0] || on[0] || (near && !vr_grip_climbing));
-            s32 hold1 = g1 && (vr_grip_held[1] || on[1] || (near && !vr_grip_climbing));
+            // Which hands hold (a Gorilla Tag Climbing script): a closed grip takes hold when its
+            // hand is on a climbable, and keeps it, wherever the hand goes, until it opens. It
+            // used to take hold anywhere by where the game had held the Kong too, so a grip in
+            // thin air beside a tree climbed. (Holding on wherever you were near once let you
+            // climb on up into the sky over a tree, headless: +1945 units over DK Isles.)
+            s32 hold0 = g0 && (vr_grip_held[0] || on[0]);
+            s32 hold1 = g1 && (vr_grip_held[1] || on[1]);
             vr_grip_held[0] = vr_grip_held[1] = 0;
             near = (hold0 || hold1) && !vr_scripted;
             g0 = hold0;
