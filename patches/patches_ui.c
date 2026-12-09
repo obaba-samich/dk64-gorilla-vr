@@ -3037,7 +3037,12 @@ RECOMP_PATCH void func_global_asm_805FD088(Struct805FD088 *arg0, Gfx **arg1, Gfx
             D_global_asm_8076A0B3 = 0;
         }
         // @recomp: VR immersive cutscenes: you stand in the scene and look around, so the
-        // letterbox bars (and the narrower picture between them) would sit stuck to your view
+        // letterbox bars (and the narrower picture between them) would sit stuck to your view.
+        // The bars' retract countdown still runs with them hidden: the game draws no melons
+        // until it reaches 0, so skipping it left the melons hidden for good after a cutscene.
+        if (vr_gorilla_hide_cutscene_bars() && D_global_asm_8076A0B3) {
+            D_global_asm_8076A0B3 = (D_global_asm_8076A0B3 > 0xF) ? (D_global_asm_8076A0B3 - 0xF) : 0;
+        }
         if (((D_global_asm_8076A0B1 & 0x10) || (D_global_asm_8076A0B3 != 0)) && ((cc_number_of_players == 1) || (D_global_asm_80750AB8 == 1))
             && !vr_gorilla_hide_cutscene_bars()) {
             gDPPipeSync(dl++);
