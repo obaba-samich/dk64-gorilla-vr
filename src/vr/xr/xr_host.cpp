@@ -4278,43 +4278,95 @@ private:
         return quad;
     }
 
-    // Arm locomotion with the wrist HUD: the HUD split down the middle, its left half (the
-    // melons) on the left wrist and its right half (the counters) on the right one, each face up
-    // off the back of the hand like a watch. False when it doesn't apply (the HUD goes where
-    // hudQuad puts it); a hand that isn't tracked just shows no half.
+    // Arm locomotion with the wrist HUD: the HUD's counters cut out of the HUD image one by one
+    // and laid side by side along the forearms (the user: they weren't on the arm, and should be
+    // big, side by side). Read the way you glance at a watch, the forearm across your chest:
+    // each cell upright, the row running along the arm, face up, tilted towards the eyes. Left
+    // arm: the melons, the golden bananas, the coloured bananas; right arm: coins, ammo, oranges,
+    // crystals, instrument, film in two rows of three. Cells come from where the game draws them
+    // (hud.c: the left column at x 30, the right at x 290, a row every 34 lines; the melons top
+    // centre) in its 320x240 screen. False when it doesn't apply (the HUD goes where hudQuad puts
+    // it); a hand that isn't tracked just shows no cells.
+    struct ArmCell {
+        float x0, y0, x1, y1;   // in the game's 320x240 screen
+        float col, row;         // where on the arm: along it (0 nearest the wrist), rows outwards
+    };
+    static constexpr ArmCell LeftCells[] = {
+        { 98.0f, 12.0f, 222.0f, 62.0f, 0.0f, 0.0f },    // melons
+        { 6.0f, 21.0f, 82.0f, 55.0f, 1.55f, 0.0f },     // golden bananas
+        { 98.0f, 188.0f, 172.0f, 226.0f, 2.45f, 0.0f }, // coloured bananas
+    };
+    static constexpr ArmCell RightCells[] = {
+        { 214.0f, 21.0f, 314.0f, 55.0f, 0.0f, 0.0f },   // coins
+        { 214.0f, 55.0f, 314.0f, 89.0f, 1.0f, 0.0f },   // ammo
+        { 214.0f, 89.0f, 314.0f, 123.0f, 2.0f, 0.0f },  // oranges
+        { 214.0f, 123.0f, 314.0f, 157.0f, 0.0f, 1.0f }, // crystals
+        { 214.0f, 157.0f, 314.0f, 191.0f, 1.0f, 1.0f }, // instrument
+        { 214.0f, 191.0f, 314.0f, 225.0f, 2.0f, 1.0f }, // film
+    };
+
     bool armHudQuads(std::vector<XrCompositionLayerQuad> &out) {
         dk64vr_body prevBody, lastBody;
         dk64vr_get_bodies(&prevBody, &lastBody);
-        if (!lastBody.active || (setting("wrist_hud") == 0.0) || (cinemaActive && cinemaAnchored)
+        if (!lastBody.active || (setting("wrist_hud") == 0.0) || (cinemaActive && cinemaAnchored) || pauseOverlay
             || (gameState().scene == DK64VR_SCENE_FIRST_PERSON)) {
             return false;
         }
-        const float s45 = 0.70710678f;
-        const float tilt = 0.35f;  // lean the face towards the eyes a little
-        const float size = float(setting("wrist_hud_size"));
-        const int32_t half = int32_t(hudChain.width / 2);
+        // wrist_hud_size (0.16 m, the whole HUD's width before) sets the scale: a counter
+        // (100 of the game's pixels wide) is 0.45 of it, 7 cm
+        const float perPixel = 0.45f * float(setting("wrist_hud_size")) / 100.0f;
+        const float cellPitch = 102.0f * perPixel;   // one step along the arm
+        const float rowPitch = 36.0f * perPixel;     // one row outwards
+        const float tilt = 0.45f;                    // towards the eyes, about the forearm
+        const float sx = float(hudChain.width) / 320.0f, sy = float(hudChain.height) / 240.0f;
         for (int hand = 0; hand < 2; hand++) {
             Pose aim;
             if (!input.aimPose(hand, aim)) {
                 continue;
             }
-            Pose onWrist;
-            onWrist.p = { (hand == 0) ? 0.01f : -0.01f, 0.035f, 0.11f };
-            onWrist.q = quatMul(Quat { -s45, 0.0f, 0.0f, s45 }, Quat { std::sin(0.5f * tilt), 0.0f, 0.0f, std::cos(0.5f * tilt) });
-            XrCompositionLayerQuad quad = { XR_TYPE_COMPOSITION_LAYER_QUAD };
-            quad.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT | XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT;
-            quad.space = localSpace;
-            quad.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
-            quad.subImage.swapchain = hudChain.handle;
-            quad.subImage.imageRect.offset = { (hand == 0) ? 0 : half, 0 };
-            quad.subImage.imageRect.extent = { half, int32_t(hudChain.height) };
-            quad.pose = toXr(poseMul(aim, onWrist));
-            quad.size = { 0.5f * size, 0.75f * size };   // the same scale as the whole HUD had
-            out.push_back(quad);
+            // Aim space: -Z where the controller points, +Y up, +X to its right. Held across the
+            // chest the left hand points right, so along the arm (image right) is towards the
+            // hand (-Z) and away from you (image up) is -X; the right hand mirrors that.
+            const float side = (hand == 0) ? 1.0f : -1.0f;
+            const Vec3 along = { 0.0f, 0.0f, -side };
+            const Vec3 away = { -side, 0.0f, 0.0f };
+            const Vec3 up = { 0.0f, 1.0f, 0.0f };
+            // the face leans towards you: rotated about the forearm
+            const float c = std::cos(tilt), sn = std::sin(tilt);
+            const Vec3 faceUp = { -away.x * sn + up.x * c, -away.y * sn + up.y * c, -away.z * sn + up.z * c };
+            const Vec3 faceAway = { away.x * c + up.x * sn, away.y * c + up.y * sn, away.z * c + up.z * sn };
+            const Quat q = quatFromBasis(along, faceAway, faceUp);
+            // the row starts just behind the wrist and runs back along the forearm, on top of it
+            // (the drawn arm is a gorilla's, thicker than yours)
+            const Vec3 wrist = { 0.0f, 0.05f, 0.09f };
+            const ArmCell *cells = (hand == 0) ? LeftCells : RightCells;
+            const int count = (hand == 0) ? int(std::size(LeftCells)) : int(std::size(RightCells));
+            for (int i = 0; i < count; i++) {
+                const ArmCell &cell = cells[i];
+                const float w = (cell.x1 - cell.x0) * perPixel, hgt = (cell.y1 - cell.y0) * perPixel;
+                // the first cell's near edge at the wrist, then along the arm towards the elbow
+                // (+Z): for the left hand "along" points to the hand, so the row runs the other way
+                const float a = cell.col * cellPitch + 0.5f * w;
+                const float o = cell.row * rowPitch;
+                Pose onArm;
+                onArm.p = { wrist.x + faceAway.x * o, wrist.y + faceAway.y * o, wrist.z + a + faceAway.z * o };
+                onArm.q = q;
+                XrCompositionLayerQuad quad = { XR_TYPE_COMPOSITION_LAYER_QUAD };
+                quad.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT | XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT;
+                quad.space = localSpace;
+                quad.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
+                quad.subImage.swapchain = hudChain.handle;
+                quad.subImage.imageRect.offset = { int32_t(cell.x0 * sx), int32_t(cell.y0 * sy) };
+                quad.subImage.imageRect.extent = { int32_t((cell.x1 - cell.x0) * sx), int32_t((cell.y1 - cell.y0) * sy) };
+                quad.pose = toXr(poseMul(aim, onArm));
+                quad.size = { w, hgt };
+                out.push_back(quad);
+            }
         }
         if (!armHudLogged) {
             armHudLogged = true;
-            dk64vr_logf("HUD: split onto the arms (melons left, counters right)");
+            dk64vr_logf("HUD: counters side by side along the forearms, %.3f m a counter (left: melons and bananas, right: coins, ammo and the rest)",
+                100.0f * perPixel);
         }
         return true;
     }
