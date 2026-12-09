@@ -305,4 +305,21 @@ void XrInput::stopHaptics() {
     }
 }
 
+bool XrInput::aimPoseAt(int hand, XrSpace space, XrTime time, Pose &pose) const {
+    if ((hand < 0) || (hand > 1) || !aimValid[hand] || (aimSpace[hand] == XR_NULL_HANDLE)) {
+        return false;
+    }
+    XrSpaceLocation location = { XR_TYPE_SPACE_LOCATION };
+    if (XR_FAILED(xrLocateSpace(aimSpace[hand], space, time, &location))) {
+        return false;
+    }
+    const XrSpaceLocationFlags needed = XR_SPACE_LOCATION_ORIENTATION_VALID_BIT | XR_SPACE_LOCATION_POSITION_VALID_BIT;
+    if ((location.locationFlags & needed) != needed) {
+        return false;
+    }
+    pose.q = { location.pose.orientation.x, location.pose.orientation.y, location.pose.orientation.z, location.pose.orientation.w };
+    pose.p = { location.pose.position.x, location.pose.position.y, location.pose.position.z };
+    return true;
+}
+
 }

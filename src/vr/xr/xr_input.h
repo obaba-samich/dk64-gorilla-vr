@@ -26,6 +26,8 @@ public:
     // The dominant hand's aim pose (hand 0 = left, 1 = right), valid when tracked.
     bool aimPose(int hand, Pose &pose) const { pose = aim[hand]; return aimValid[hand]; }
     bool gazePose(Pose &pose) const { pose = gaze; return gazeValid; }
+    // The aim pose located at another time (a prediction ahead, for the hands the game draws).
+    bool aimPoseAt(int hand, XrSpace space, XrTime time, Pose &pose) const;
 
     sfvr_haptic_queue haptics = {};
     // Sends the queued pulses, scaled by `strength` (the haptics setting).

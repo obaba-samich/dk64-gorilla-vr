@@ -141,7 +141,7 @@ const char *dkHeightCompare(double worldScale) {
 namespace {
 
 enum class Kind { Seg, Toggle, Slider, Stepper, Height, Info, Action, Map, Check };
-enum class Fmt { None, Pct, PctFlat, Metres, DegPerSec, Blink, Times1, Times2, Percent0, Offset, PctOff, Degrees2 };
+enum class Fmt { None, Pct, PctFlat, Metres, DegPerSec, Blink, Times1, Times2, Percent0, Offset, PctOff, Degrees2, Millis };
 enum class When { Always, TurnOn, TurnSnap, TurnSmooth, Vignette, Hud, Cinema, FovOn, ResManual, Roomscale, ManualScale, Immersive };
 enum class Virt { None, MoveRef, ResAuto };
 
@@ -220,6 +220,8 @@ std::vector<Row> buildRows() {
           "Game units per metre. Higher: you're smaller, the ground is closer and every stroke goes further.", W::ManualScale, false, Virt::None, nullptr },
         { "arm_scale", "arm_scale", C, "Arm length", K::Slider, {}, 0.5, 2, 0.05, F::Times2,
           "Your real reach times this. Above 1 gives long gorilla arms.", W::Always, false, Virt::None, nullptr },
+        { "hand_lead_ms", "hand_lead_ms", C, "Hand prediction", K::Slider, {}, 0, 100, 5, F::Millis,
+          "How far ahead the drawn hands are predicted, so fast swings don't leave them behind. Lower it if they overshoot when you stop.", W::Always, false, Virt::None, nullptr },
         { "real_arms", "real_arms", C, "Kong's own arms", K::Toggle, {}, 0, 0, 0, F::None,
           "Experimental, not working yet: your hands become the Kong's real arms. Off: simple block arms.", W::Always, false, Virt::None, nullptr },
         { "swim_grip", "swim_grip", C, "Swim with grips", K::Toggle, {}, 0, 0, 0, F::None,
@@ -388,6 +390,7 @@ std::string fmtValue(Fmt f, double v) {
         case Fmt::PctOff: return (v < 0.001) ? std::string("Off") : fmtNumber("%.0f%%", v * 100.0);
         case Fmt::Degrees2: return fmtNumber("%.2f\xc2\xb0", v);
         case Fmt::Percent0: return fmtNumber("%.0f%%", v);
+        case Fmt::Millis: return (v < 0.5) ? std::string("Off") : fmtNumber("%.0f ms", v);
         case Fmt::Offset: return (v > 0.001 ? std::string("+") : std::string()) + fmtNumber("%.2f m", v);
         default: return fmtNumber("%g", v);
     }

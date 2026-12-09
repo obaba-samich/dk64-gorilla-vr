@@ -3009,9 +3009,19 @@ private:
         h.head[2] = 0.5f * (a.z + b.z);
         h.head_yaw = quatYaw(headInOriginQ);
         h.head_look_up = std::clamp(quatRotate(headInOriginQ, Vec3 { 0.0f, 0.0f, -1.0f }).y, -1.0f, 1.0f);
+        // The game draws the hands from these about a game frame and a half late (30 Hz logic,
+        // frames interpolated): the user saw fast swings leave the hands behind, sticking out.
+        // So they are sampled that far ahead (hand_lead_ms; the runtime predicts the pose).
+        const double leadMs = setting("hand_lead_ms");
+        const XrTime leadTime = frameState.predictedDisplayTime + XrTime(std::clamp(leadMs, 0.0, 100.0) * 1e6);
         for (int i = 0; i < 2; i++) {
             Pose aim;
-            if (input.aimPose(i, aim)) {
+            const bool tracked = input.aimPose(i, aim);
+            Pose ahead;
+            if (tracked && (leadMs > 0.0) && input.aimPoseAt(i, localSpace, leadTime, ahead)) {
+                aim = ahead;
+            }
+            if (tracked) {
                 const Pose rel = poseMul(poseInverse(origin), aim);
                 h.hand[i][0] = rel.p.x;
                 h.hand[i][1] = rel.p.y;
