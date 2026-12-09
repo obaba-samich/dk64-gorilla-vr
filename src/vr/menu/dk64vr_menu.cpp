@@ -290,6 +290,8 @@ std::vector<Row> buildRows() {
           "Cranky's, Funky's, Candy's and Snide's cutscenes start through the Kong's eyes. In any cutscene a right stick click switches between first and third person.", W::Immersive, false, Virt::None, nullptr },
         { "cinema_room", "cinema_room", H, "Cinema room", K::Toggle, {}, 0, 0, 0, F::None,
           "Cutscenes, DK Arcade and Jetpac on a TV in a dark room. Off: the screen floats in black.", W::Always, false, Virt::None, nullptr },
+        { "menu_3d", "menu_3d", H, "Main menu in 3D", K::Toggle, {}, 0, 0, 0, F::None,
+          "The main menu's jungle in 3D on the cinema screen, the barrels floating in front of it. Off: the flat panel.", W::Always, false, Virt::None, nullptr },
         { "cinema_distance", "cinema_distance", H, "Cinema distance", K::Slider, {}, 1.5, 10, 0.1, F::Metres,
           "How far away the cinema screen sits.", W::Cinema, false, Virt::None, nullptr },
         { "cinema_width", "cinema_width", H, "Cinema width", K::Slider, {}, 1, 10, 0.1, F::Metres,

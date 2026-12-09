@@ -1104,7 +1104,8 @@ public:
     plume::RenderFramebuffer *hudAcquire(uint32_t hudCalls, uint64_t hudSignature, uint32_t *width, uint32_t *height) override {
         lastHudCalls = hudCalls;
         hudGameFrames++;
-        if ((hudCalls == 0) || (setting("hud_visible") == 0.0) || (hudChain.handle == XR_NULL_HANDLE) || (frameMode != RT64::VrFrame::Mode::Stereo)) {
+        const bool hudWanted = (setting("hud_visible") != 0.0) || mainMenuCinema(gameState());  // the main menu's barrels are its menu
+        if ((hudCalls == 0) || !hudWanted || (hudChain.handle == XR_NULL_HANDLE) || (frameMode != RT64::VrFrame::Mode::Stereo)) {
             hudShown = false;
             hudSignatureShown = 0;
             return nullptr;
@@ -1273,6 +1274,19 @@ public:
                 cinemaHudPose.p = { cinemaScreen.p.x + 0.02f * n.x + centreShift * u.x, cinemaScreen.p.y + 0.02f * n.y + centreShift * u.y, cinemaScreen.p.z + 0.02f * n.z + centreShift * u.z };
                 cinemaHudSize[0] = screenWidth;
                 cinemaHudSize[1] = (frameUp - frameDown) * unitsPerTan;
+                // The main menu: its barrels a quarter of the way out towards you, scaled to cover
+                // the same part of the view, so they stand out of the jungle.
+                if (mainMenuCinema(gameState())) {
+                    const float k = 0.75f;
+                    cinemaHudPose.p = { cinemaEyeMid.x + (cinemaHudPose.p.x - cinemaEyeMid.x) * k, cinemaEyeMid.y + (cinemaHudPose.p.y - cinemaEyeMid.y) * k,
+                        cinemaEyeMid.z + (cinemaHudPose.p.z - cinemaEyeMid.z) * k };
+                    cinemaHudSize[0] *= k;
+                    cinemaHudSize[1] *= k;
+                    if (!menuHudLogged) {
+                        menuHudLogged = true;
+                        dk64vr_logf("main menu: barrels %.2f m out from the screen, %.2f x %.2f m", (1.0f - k) * float(setting("cinema_distance")), cinemaHudSize[0], cinemaHudSize[1]);
+                    }
+                }
             }
             cinemaRoomShown = cinemaShown && (setting("cinema_room") != 0.0);
             cinemaRoomSize[0] = screenWidth;
@@ -2262,6 +2276,13 @@ private:
                 want = true;
                 why = "a transition into a game map";
             }
+            // The main menu (the user: the barrel screen wasn't 3D). Its fade in from the title
+            // is 3D once its camera draws, as into a game map.
+            if (mainMenuCinema(state) && cameraSeen
+                && ((state.scene == DK64VR_SCENE_MENU) || stereoLatched || (setting("live_transitions") != 0.0))) {
+                want = true;
+                why = "the main menu in 3D";
+            }
         }
         else {
             want = false;
@@ -2293,7 +2314,8 @@ private:
 
         // The 3D cinema for cutscenes and scripted cameras (standard.md section 4), latched with
         // hysteresis (lesson 71): in after 3 frames of cutscene, out after 8 without.
-        const bool cinemaWant = stereoLatched && published && (state.scene == DK64VR_SCENE_CUTSCENE) && (int(setting("cutscenes")) == 0);
+        const bool cinemaWant = stereoLatched && published
+            && (((state.scene == DK64VR_SCENE_CUTSCENE) && (int(setting("cutscenes")) == 0)) || mainMenuCinema(state));
         if (cinemaWant != cinemaActive) {
             if ((++cinemaLatchCount >= (cinemaWant ? 3u : 8u)) && gameFramesHeld(cinemaLatchCount, cinemaLatchFrame, state, published)) {
                 cinemaActive = cinemaWant;
@@ -2323,6 +2345,14 @@ private:
         return (scene == DK64VR_SCENE_TRANSITION) || (scene == DK64VR_SCENE_PAUSE);
     }
 
+    // The main menu in 3D (menu_3d): the jungle behind it is the game camera's, so it is shown
+    // as the 3D cinema; its barrels and text are 2D sprites (in the original too), the HUD
+    // layer, which floats in front of the screen. Its own fades in and out count too.
+    bool mainMenuCinema(const dk64vr_game_state &state) const {
+        return (setting("menu_3d") != 0.0) && (state.map_kind == DK64VR_MAP_MAIN_MENU)
+            && ((state.scene == DK64VR_SCENE_MENU) || (state.scene == DK64VR_SCENE_TRANSITION));
+    }
+
     // Transitions and the pause menu in stereo (docs section 4, "Transitions and pause"): the
     // world freezes at once on the last stereo images (submitted again with their own poses, so
     // they stay world-locked), a map transition fades it to black, the pause menu dims it and
@@ -2334,7 +2364,7 @@ private:
         // the 3D stops (the load itself) is the world held and faded.
         const bool transitionLive = (state.scene == DK64VR_SCENE_TRANSITION) && cameraSeen && (setting("live_transitions") != 0.0);
         const bool hold = stereoLatched && published && sceneHolds(state.scene) && !transitionLive;
-        const bool live = published && (sceneIsStereo(state.scene) || transitionLive) && cameraSeen;
+        const bool live = published && (sceneIsStereo(state.scene) || transitionLive || mainMenuCinema(state)) && cameraSeen;
         if (!stereoLatched) {
             frozen = false;
             pausePanel = menuPanel = false;
@@ -2563,6 +2593,7 @@ private:
         cinemaScreen.q = quatFromYaw(yaw);
         const Vec3 ahead = quatRotate(cinemaScreen.q, Vec3 { 0.0f, 0.0f, -float(setting("cinema_distance")) });
         cinemaScreen.p = { eyeMid.x + ahead.x, eyeMid.y, eyeMid.z + ahead.z };
+        cinemaEyeMid = { eyeMid.x, eyeMid.y, eyeMid.z };
         cinemaAnchored = true;
         dk64vr_logf("cinema: screen %.1f m ahead at yaw %.0f deg, %.1f m wide", setting("cinema_distance"), yaw * 180.0f / 3.1415926f, setting("cinema_width"));
     }
@@ -4721,6 +4752,8 @@ private:
     uint32_t cinemaLatchFrame = 0;      // the game frame cinemaLatchCount started on
     Pose cinemaScreen;
     Pose cinemaHudPose;
+    Vec3 cinemaEyeMid = { 0.0f, 0.0f, 0.0f };   // between the eyes when the screen was placed
+    bool menuHudLogged = false;
     float cinemaHudSize[2] = { 3.6f, 2.7f };
     FovTangents cinemaGameTan = { -0.552f, 0.552f, 0.414f, -0.414f };
     Quat headInOriginQ;

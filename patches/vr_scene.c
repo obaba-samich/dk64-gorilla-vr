@@ -71,8 +71,13 @@ static u8 vr_map_is_cinematic(void) {
 // What kind of map is on (vr_state.map_kind): the host goes 3D mid-transition once a game map's
 // camera draws, so it has to know the map, not just that a fade is running.
 static s32 vr_map_kind(void) {
-    if ((current_map == MAP_MAIN_MENU) || (game_mode == GAME_MODE_MAIN_MENU)) {
+    if (current_map == MAP_MAIN_MENU) {
         return VR_MAP_MAIN_MENU;
+    }
+    // Another map (the title, the intro) fading out into the main menu: the game mode says main
+    // menu a second before its map is on, and the host shows the main menu as the 3D cinema.
+    if (game_mode == GAME_MODE_MAIN_MENU) {
+        return VR_MAP_MENU;
     }
     if ((current_map == MAP_NINTENDO_LOGO)
         || (current_map == MAP_TITLE_SCREEN_NOT_FOR_RESALE_VERSION)

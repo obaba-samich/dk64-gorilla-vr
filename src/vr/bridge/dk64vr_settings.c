@@ -147,6 +147,9 @@ static const sfvr_setting_key port_keys[] = {
 	{ "cinema_width", SFVR_SETTING_FLOAT, 3.6, 1.0, 10.0, NULL },
 	// Cutscenes play on a TV in a dark room instead of floating in black.
 	{ "cinema_room", SFVR_SETTING_BOOL, 1.0, 0.0, 1.0, NULL },
+	// The main menu in 3D: its jungle (the game camera's) as the 3D cinema, its barrels (2D
+	// sprites in the original too) floating in front of the screen. Off: the flat panel.
+	{ "menu_3d", SFVR_SETTING_BOOL, 1.0, 0.0, 1.0, NULL },
 	// Stereo depth of the cinema: on-screen separation of a point at infinity as a fraction of
 	// the eye distance. The scene sits behind the screen plane (lesson 82). 0 = flat.
 	{ "cinema_depth", SFVR_SETTING_FLOAT, 0.6, 0.0, 1.0, NULL },
