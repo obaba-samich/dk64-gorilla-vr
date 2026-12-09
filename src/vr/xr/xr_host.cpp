@@ -343,7 +343,19 @@ public:
         // Arm locomotion owns movement: the stick stays centred unless comfort stick movement is
         // on, and a throw becomes a short A press so the game starts its own jump (the patch then
         // swaps in the throw's speed, patches/vr_gorilla.c).
-        {
+        // The game's own menus (the pause menu, the title and file screens, DK Arcade and Jetpac)
+        // run on the stick and buttons as they are: the body published before the game paused
+        // stays active while it's paused (the patch doesn't run), so its centred stick and
+        // presses held the pause menu still until Start closed it.
+        const int32_t inputScene = gameState().scene;
+        const bool gameMenu = (inputScene == DK64VR_SCENE_PAUSE) || (inputScene == DK64VR_SCENE_MENU) || (inputScene == DK64VR_SCENE_ARCADE);
+        if (gameMenu) {
+            if ((*x != 0.0f) && !menuStickLogged) {
+                menuStickLogged = true;
+                dk64vr_logf("input: the stick reaches the %s (%.2f %.2f)", sceneName(inputScene), *x, *y);
+            }
+        }
+        else {
             dk64vr_body prev, body;
             dk64vr_get_bodies(&prev, &body);
             if (body.active) {
@@ -3277,7 +3289,8 @@ private:
         {
             std::scoped_lock lock(inputMutex);
             latestInput = r;
-            // Diagnostic: Start held for 0.2 s at diag_start_at (the in-game pause menu).
+            // Diagnostic: Start held for 0.2 s at diag_start_at (the in-game pause menu), then
+            // the stick pushed right for 0.3 s two seconds later (a step through the menu).
             const double startAt = setting("diag_start_at");
             if ((startAt > 0.0) && (sinceStart >= startAt) && (sinceStart < startAt + 0.2)) {
                 if (!diagStartLogged) {
@@ -3286,6 +3299,10 @@ private:
                 }
 
                 latestInput.buttons |= n64::Start;
+            }
+            if ((startAt > 0.0) && (sinceStart >= startAt + 2.0) && (sinceStart < startAt + 2.3)) {
+                latestInput.stickX = 1.0f;
+                latestInput.stickY = 0.0f;
             }
 
             diagCamera(latestInput, state);
@@ -4626,6 +4643,7 @@ private:
     sfvr_adjust_state adjustmentState = {};
     std::mutex inputMutex;
     InputResult latestInput;
+    bool menuStickLogged = false;
     std::atomic<bool> focused = false;
     std::atomic<bool> rumbleOn = false;
     bool gamePaused = false;
