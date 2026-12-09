@@ -44,7 +44,7 @@ namespace {
 // copies are well defined; the sequence counter is odd while a write is in progress.
 constexpr size_t kStateWords = sizeof(dk64vr_game_state) / sizeof(uint32_t);
 static_assert(sizeof(dk64vr_game_state) % sizeof(uint32_t) == 0, "state must be whole words");
-static_assert(kStateWords == 19, "state layout changed; update patches/vr_state.h");
+static_assert(kStateWords == 20, "state layout changed; update patches/vr_state.h");
 
 std::atomic<uint32_t> g_state_seq{0};
 std::atomic<uint32_t> g_state_words[kStateWords];

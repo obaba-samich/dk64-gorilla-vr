@@ -2251,6 +2251,17 @@ private:
             if (stereoLatched && sceneHolds(state.scene)) {
                 want = true;
             }
+            // Into the game from a menu: the transition fades the new map in, drawn by the game
+            // camera, for most of a second before the scene says gameplay or cutscene; that
+            // stayed on the flat panel (the user: switches took half a second). A game map's
+            // camera drawing mid-transition is 3D now. (The menu's own fade-out is the menu's
+            // map still, so it stays flat. A new map's first frames can come before its camera's
+            // matrix group, file select into the game among them, so any perspective counts.)
+            if (!stereoLatched && (state.scene == DK64VR_SCENE_TRANSITION) && (state.map_kind == DK64VR_MAP_GAME)
+                && cameraSeen && (setting("live_transitions") != 0.0)) {
+                want = true;
+                why = "a transition into a game map";
+            }
         }
         else {
             want = false;

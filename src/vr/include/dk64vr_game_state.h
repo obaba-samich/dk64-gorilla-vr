@@ -38,7 +38,15 @@ typedef struct dk64vr_game_state {
     float player_pos[3];      // player actor position, game units
     float player_yaw_rad;     // player facing, radians, game convention
     int32_t sky_dome;         // nonzero when the patches drew the VR sky dome this frame
+    int32_t map_kind;         // DK64VR_MAP_*: the map on now is a game map or a menu's (boot
+                              // logos, title, main menu, DK Theatre), even mid-transition
 } dk64vr_game_state;
+
+enum {
+    DK64VR_MAP_GAME = 0,      // a level, a hub, a cutscene map: 3D
+    DK64VR_MAP_MENU = 1,      // boot logos, title screen, DK Theatre's list
+    DK64VR_MAP_MAIN_MENU = 2, // the main menu (the file and option barrels)
+};
 
 // Latest complete snapshot (copied out under a seqlock, never torn). Valid from any thread.
 void dk64vr_get_game_state(dk64vr_game_state* out);

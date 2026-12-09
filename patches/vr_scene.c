@@ -68,6 +68,22 @@ static u8 vr_map_is_cinematic(void) {
     return FALSE;
 }
 
+// What kind of map is on (vr_state.map_kind): the host goes 3D mid-transition once a game map's
+// camera draws, so it has to know the map, not just that a fade is running.
+static s32 vr_map_kind(void) {
+    if ((current_map == MAP_MAIN_MENU) || (game_mode == GAME_MODE_MAIN_MENU)) {
+        return VR_MAP_MAIN_MENU;
+    }
+    if ((current_map == MAP_NINTENDO_LOGO)
+        || (current_map == MAP_TITLE_SCREEN_NOT_FOR_RESALE_VERSION)
+        || (game_mode == GAME_MODE_NINTENDO_LOGO)
+        || (current_map == MAP_DK_ARCADE) || (current_map == MAP_JETPAC)
+        || ((game_mode == GAME_MODE_DK_THEATRE) && (is_cutscene_active == 0))) {
+        return VR_MAP_MENU;
+    }
+    return VR_MAP_GAME;
+}
+
 static s32 vr_classify_scene(void) {
     Actor *player;
 
@@ -196,6 +212,7 @@ void vr_frame_hook(void) {
     }
     vr_state.frame = ++vr_frame_count;
     vr_state.scene = scene;
+    vr_state.map_kind = vr_map_kind();
     if (character_change_array != NULL) {
         vr_fill_camera(&vr_state);
     }

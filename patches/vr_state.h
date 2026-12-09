@@ -22,7 +22,7 @@
 #define VR_SCENE_COUNT        9
 
 #ifdef MIPS
-// Layout of dk64vr_game_state: nineteen 32-bit words, no padding. The host reads it straight out
+// Layout of dk64vr_game_state: twenty 32-bit words, no padding. The host reads it straight out
 // of RDRAM (words are host-endian there), so keep it in step with the frozen header.
 typedef struct VrGameState {
     u32 frame;
@@ -36,7 +36,12 @@ typedef struct VrGameState {
     f32 player_pos[3];
     f32 player_yaw_rad;
     s32 sky_dome;
+    s32 map_kind;
 } VrGameState;
+
+#define VR_MAP_GAME      0
+#define VR_MAP_MENU      1
+#define VR_MAP_MAIN_MENU 2
 #endif
 
 DECLARE_FUNC(s32, recomp_vr_is_active);
