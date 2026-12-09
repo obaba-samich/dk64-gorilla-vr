@@ -129,6 +129,19 @@ static const ChecklistItem kChecklist[] = {
     { "s12-9", "Hold the off hand's stick in for 0.6 s: this checklist appears above that hand", "This round (D50)" },
     { "s12-10", "Tick items with the other hand's pointer; hold the stick again to close", "This round (D50)" },
     { "s12-11", "Restart the game: your ticks are still there", "This round (D50)" },
+    { "s13-0", "Pause (Start): the stick moves through the pause menu; resume and the world moves again", "This round (D51)" },
+    { "s13-1", "Climb: grip a climbable and pull down: you go up hand over hand", "This round (D51)" },
+    { "s13-2", "Climb: let go mid-pull: you drift on gently, no big fling", "This round (D51)" },
+    { "s13-3", "Climb: closing a grip in the air or just near a wall holds nothing", "This round (D51)" },
+    { "s13-4", "Climb: a light squeeze keeps holding; it lets go only when you open the hand", "This round (D51)" },
+    { "s13-5", "Steep walls and slopes: hands slide off them like the slippery surfaces", "This round (D51)" },
+    { "s13-6", "Barrels: grip a barrel, boulder or vase: it follows your hand", "This round (D51)" },
+    { "s13-7", "Barrels: swing and let go: it flies at your swing's speed, then bounces and rolls", "This round (D51)" },
+    { "s13-8", "Barrels: open the hand slowly: it drops by your feet", "This round (D51)" },
+    { "s13-9", "Barrels: one in each hand; the other hand can't take the one you hold", "This round (D51)" },
+    { "s13-10", "Arm HUD: melons, bananas, coins and golden bananas always show in play", "This round (D51)" },
+    { "s13-11", "Arm HUD: after a cutscene the melons still show", "This round (D51)" },
+    { "s13-12", "Main menu into the game: 3D comes as the map fades in, not after", "This round (D51)" },
 };
 
 constexpr int kChecklistCount = int(sizeof(kChecklist) / sizeof(kChecklist[0]));
