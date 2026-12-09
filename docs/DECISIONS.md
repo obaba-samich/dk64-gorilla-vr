@@ -598,5 +598,22 @@ Second headset feedback (on WiVRn), with a Gorilla Tag Climbing script and a gra
   most of a second before the scene says gameplay. Into a game map (not the menus, title, arcade
   or DK Theatre), it's 3D as soon as the camera draws mid-fade: about 0.8 s sooner from the main
   menu, headless. Transitions within the game were already live (D46).
-- Not done: the main menu's barrels in 3D. They reach RT64 as flat 2-triangle quads, so it needs
-  RT64 work (where the menu's barrels are drawn), not the scene switch.
+- Not done here: the main menu's barrels in 3D (done in D52, no RT64 work needed after all).
+
+### D52. The main menu in 3D
+"The barrel select screen wasn't 3D." The main menu (ADVENTURE, the five barrel ends with their
+icons) is a 3D jungle with DK, drawn by the game camera, under 2D sprites: the barrel ends are
+flat 32x32 sprites in the original too. RT64's VR split already puts the sprites in the HUD image
+and the jungle in the eyes, so it needed no RT64 work:
+- On the main menu's map (`menu_3d`, on) the host goes stereo as the 3D cinema (a scripted
+  camera, like a cinema cutscene, whatever `cutscenes` says) and the HUD image, the barrels, sits
+  a quarter of the way from the screen to your eyes, scaled to cover the same part of the view.
+  The barrels show even with `hud_visible` off (they're the menu).
+- Its fades count: 3D once the menu's camera draws fading in from the title or intro, and it
+  stays 3D into the game (the cinema hands over to the world 0.1 s after the game map's camera
+  draws). Before: flat until 1.92 s into the fade.
+- `map_kind` says main menu only once the main menu's map is on. The game mode switched a second
+  early, which put the intro's fade-out on the cinema.
+- Why D50 and D51 thought it needed RT64 work: their eye dumps fell on the file screen (GAME 1,
+  a leaf wall), which comes a second after the barrel screen in the headless runs and has no
+  barrels in any mode. A flat panel dump of the barrel screen showed what to look for.

@@ -100,6 +100,7 @@ dumps and logs) · ⬜ not checked yet · ❌ known broken / not implemented
 | Arm HUD always up, melons after a cutscene (D51) | 🧪 | HUD dumps 36-46 s into play: all counters, and the melons once the letterbox countdown ran again (it sat at 255 after the intro); 7 minutes of play all kept up; `hud_visible = false` keeps nothing |
 | No counters as Rambi or Enguarde (D51) | 🧪 | warp tour into the Rambi Arena crashed with the counters kept up (no sprite for Rambi); now skipped, the tour plays through |
 | 3D mid-fade into a game map (D51) | 🧪 | main menu into the intro: 3D 1.32 s into the fade, not 2.14 s; `live_transitions = false` waits as before |
+| Main menu in 3D (D52) | 🧪 | `dump_frame = 640` lands on the barrel screen: eyes the jungle and DK (eyes differ), `vr-hud` the five barrel ends; `cinema: on` 1.33 s into the fade in, `main menu: barrels 0.75 m out`; `hud_visible = false` still shows them; `live_transitions = false` comes in at the menu; `menu_3d = false` the flat panel as before |
 | Switch latches at 90 and 240 Hz (D49) | 🧪 | warp tours with `XRT_COMPOSITOR_NULL_FPS=90` / `240`: one switch per change; the one-game-frame flips the fix is for weren't seen headless either way |
 
 ## Abilities
