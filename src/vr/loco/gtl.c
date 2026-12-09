@@ -75,6 +75,7 @@ void gtl_default_params(gtl_params *p) {
     p->paddle_deadzone = 0.015f * 15.0f;
     p->buoyancy = 150.0f;
     p->swim_min_hand_speed = 1.0f * 15.0f;
+    p->swim_palm = 0.0f;
     p->water_gravity = 0.31f * 15.0f;
 
     p->max_slide_iterations = 4;
@@ -427,14 +428,27 @@ void gtl_step(gtl_state *s, const gtl_params *p, const gtl_world *w, const gtl_i
         }
     } else if (in->swim_by_velocity) {
         /* Swimming by the controllers' velocity: either one moving fast enough pushes the body
-         * against their average, like a force on a 1 kg body; the water pulls it down slowly. */
+         * against their average, like a force on a 1 kg body; the water pulls it down slowly.
+         * Each hand pushes by how squarely its palm meets the water (swim_palm): with the same
+         * push both ways, a stroke and the reach back at the same speed cancelled out, so only a
+         * recovery slower than swim_min_hand_speed ever moved you (the user: swimming was bad). */
         gtl_vec3 v0 = in->hand_enabled[0] ? in->hand_vel[0] : v3(0, 0, 0);
         gtl_vec3 v1 = in->hand_enabled[1] ? in->hand_vel[1] : v3(0, 0, 0);
         for (h = 0; h < 2; h++) {
             s->hand[h].stroking = 0;
         }
         if (vlen(w, v0) > p->swim_min_hand_speed || vlen(w, v1) > p->swim_min_hand_speed) {
-            gtl_vec3 avg = vmul(vadd(v0, v1), 0.5f);
+            gtl_vec3 avg;
+            for (h = 0; h < 2 && p->swim_palm > 0.0f; h++) {
+                gtl_vec3 *v = h ? &v1 : &v0;
+                float sp = vlen(w, *v), pl = vlen(w, in->hand_palm[h]);
+                if (sp > GTL_EPS && pl > GTL_EPS) {
+                    float c = vdot(*v, in->hand_palm[h]) / (sp * pl);
+                    c = (c < 0.0f) ? -c : c;
+                    *v = vmul(*v, 1.0f - p->swim_palm * (1.0f - c));
+                }
+            }
+            avg = vmul(vadd(v0, v1), 0.5f);
             s->velocity = vsub(s->velocity, vmul(avg, p->swim_accel * dt));
         }
         s->velocity = vadd(s->velocity, v3(0, (p->buoyancy - p->gravity - p->water_gravity) * dt, 0));

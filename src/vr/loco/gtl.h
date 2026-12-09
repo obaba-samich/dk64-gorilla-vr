@@ -88,6 +88,10 @@ typedef struct gtl_params {
      * two controllers' average velocity, by swim_accel x that (a force on a 1 kg body), and
      * the water pulls it down by water_gravity (0.31 m/s^2 in the script) */
     float swim_min_hand_speed; /* units/s (the script's minControllerForce, 1 m/s) */
+    float swim_palm;           /* 0..1: a hand pushes the water by how squarely its palm meets it,
+                                  as a flat paddle does: 1 - swim_palm x (1 - |cos|) of the angle
+                                  between its motion and the palm's axis (edge-on: 1 - swim_palm).
+                                  0 pushes the same whatever the hand's turn (D50) */
     float water_gravity;       /* units/s^2 downwards in water, swim_by_velocity only */
 
     int max_slide_iterations;
@@ -113,6 +117,7 @@ typedef struct gtl_input {
     int swim_by_velocity;      /* water: swim by the controllers' velocity (see swim_min_hand_speed)
                                   instead of strokes; hand_vel must be set */
     gtl_vec3 hand_vel[2];      /* the controllers' velocity, world units/s (swim_by_velocity) */
+    gtl_vec3 hand_palm[2];     /* the controllers' palm axis, world, unit, either sign (zero: unknown) */
     int stroke_always;         /* water: no button, the swimming motion strokes: pulling back,
                                   down or out pushes, reaching forward (towards the look) doesn't */
     int mode;

@@ -228,6 +228,8 @@ std::vector<Row> buildRows() {
           "Off: just swim, pulling back pushes you and reaching forward doesn't. On: only a closed grip strokes.", W::Always, false, Virt::None, nullptr },
         { "swim_accel", "swim_accel", C, "Swim strength", K::Slider, {}, 0.2, 4, 0.05, F::Times2,
           "How much speed each stroke gives.", W::Always, false, Virt::None, nullptr },
+        { "swim_palm", "swim_palm", C, "Swim with palms", K::Slider, {}, 0, 1, 0.05, F::Pct,
+          "How much each hand's push depends on its palm facing the way it moves, like a paddle: pull with palms back, reach forward with them edge-on. 0%: any hand movement pushes the same.", W::Always, false, Virt::None, nullptr },
         { "jump_multiplier", "jump_multiplier", C, "Throw strength", K::Slider, {}, 0.5, 3, 0.05, F::Times2,
           "How hard letting go mid-swing throws you.", W::Always, false, Virt::None, nullptr },
         { "max_jump_speed", "max_jump_speed", C, "Throw speed cap", K::Slider, {}, 1, 20, 0.5, F::None,

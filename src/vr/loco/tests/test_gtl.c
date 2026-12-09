@@ -675,6 +675,50 @@ static void test_swim_by_velocity(void) {
     CHECK(vlen_test(r.s.velocity) <= r.p.swim_max_speed + 0.01f, "over the cap: %f", vlen_test(r.s.velocity));
 }
 
+static void test_swim_palms(void) {
+    /* a stroke as a person makes it: pull back 0.4 s at 1.5 m/s, palms facing back, then reach
+     * forward as fast, palms edge-on. Without the palms the two cancel; with them you go forward. */
+    float vz[2];
+    int k;
+    for (k = 0; k < 2; k++) {
+        rig r;
+        int c;
+        rig_init(&r, V(-4, -2, 6), V(4, -2, 6));
+        r.in.mode = GTL_MODE_WATER;
+        r.in.external_flight = 0;
+        r.in.swim_by_velocity = 1;
+        r.p.gravity = r.p.buoyancy = r.p.water_gravity = 0.0f;
+        r.p.swim_palm = k ? 0.85f : 0.0f;
+        rig_start(&r, V(0, 50, 0));
+        for (c = 0; c < 4; c++) {
+            r.in.hand_vel[0] = r.in.hand_vel[1] = V(0, 0, 1.5f * 15.0f);    /* pulling back (+z) */
+            r.in.hand_palm[0] = r.in.hand_palm[1] = V(0, 0, 1);
+            rig_step(&r, 36, Z3, Z3, Z3);
+            r.in.hand_vel[0] = r.in.hand_vel[1] = V(0, 0, -1.5f * 15.0f);   /* reaching forward */
+            r.in.hand_palm[0] = V(1, 0, 0);
+            r.in.hand_palm[1] = V(-1, 0, 0);
+            rig_step(&r, 36, Z3, Z3, Z3);
+        }
+        vz[k] = r.s.velocity.z;
+    }
+    CHECK(vz[0] > -0.3f * 15.0f, "no palms: an even stroke and reach cancel (you even drift back), vz %f m/s", vz[0] / 15.0f);
+    CHECK(vz[1] < -1.5f * 15.0f, "palms: four strokes should swim forward (-z) over 1.5 m/s, vz %f m/s", vz[1] / 15.0f);
+    {
+        /* a hand with no known palm pushes fully, as before */
+        rig r;
+        rig_init(&r, V(-4, -2, 6), V(4, -2, 6));
+        r.in.mode = GTL_MODE_WATER;
+        r.in.external_flight = 0;
+        r.in.swim_by_velocity = 1;
+        r.p.gravity = r.p.buoyancy = r.p.water_gravity = 0.0f;
+        r.p.swim_palm = 0.85f;
+        rig_start(&r, V(0, 50, 0));
+        r.in.hand_vel[0] = r.in.hand_vel[1] = V(0, 0, -2.0f * 15.0f);
+        rig_step(&r, 45, Z3, Z3, Z3);
+        CHECK(r.s.velocity.z > 0.95f * 15.0f, "unknown palms should push fully: vz %f", r.s.velocity.z / 15.0f);
+    }
+}
+
 static void test_water_stroke_ends_out_of_water(void) {
     /* a stroke out to the side, out of the water, back in: a stroke straight back goes forward,
      * not on along the old stroke's direction */
@@ -855,6 +899,7 @@ int main(void) {
         { "external flight", test_external_flight },
         { "history after a reset", test_history_after_reset },
         { "swimming by the controllers' velocity", test_swim_by_velocity },
+        { "swimming with the palms", test_swim_palms },
         { "a turn keeps the flight speed", test_turn_keeps_flight_speed },
         { "a smooth turn keeps the strokes", test_smooth_turn_keeps_stroking },
         { "a smooth turn holds the hand", test_smooth_turn_holds_the_hand },

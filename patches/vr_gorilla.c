@@ -926,6 +926,7 @@ static void vr_setup_params(Actor *player) {
     vr_params.swim_max_speed = vr_params.max_jump_speed;
     vr_params.paddle_deadzone = 0.015f * vr_ws;
     vr_params.swim_min_hand_speed = 1.0f * vr_ws;
+    vr_params.swim_palm = vr_hands.swim_palm;
     vr_params.water_gravity = 0.31f * vr_ws;
     vr_params.unstick_distance = 1.0f * vr_ws;
     vr_params.history_frames = 3;
@@ -2001,6 +2002,8 @@ void vr_gorilla_pre_frame(void) {
             in.swim_by_velocity = !vr_hands.swim_grip;
             in.hand_vel[0] = vr_play_to_world(vr_hands.hand_vel[0], vr_ws);
             in.hand_vel[1] = vr_play_to_world(vr_hands.hand_vel[1], vr_ws);
+            in.hand_palm[0] = vr_play_to_world(vr_hands.hand_palm[0], 1.0f);
+            in.hand_palm[1] = vr_play_to_world(vr_hands.hand_palm[1], 1.0f);
             if (vr_surface_swim) {
                 vr_params.water_gravity = 0.0f;   // the game keeps you afloat at the surface
             }

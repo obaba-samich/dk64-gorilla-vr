@@ -44,6 +44,8 @@ typedef struct VrHands {
     f32 swim_accel;
     s32 hud_always;
     s32 pause_overlay;
+    f32 hand_palm[2][3];
+    f32 swim_palm;
 } VrHands;
 
 typedef struct VrBody {

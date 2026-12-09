@@ -3056,6 +3056,10 @@ private:
                 h.hand_dir[i][0] = dir.x;
                 h.hand_dir[i][1] = dir.y;
                 h.hand_dir[i][2] = dir.z;
+                const Vec3 palm = quatRotate(rel.q, Vec3 { 1.0f, 0.0f, 0.0f });
+                h.hand_palm[i][0] = palm.x;
+                h.hand_palm[i][1] = palm.y;
+                h.hand_palm[i][2] = palm.z;
             }
             else {
                 // untracked: hang at the side so it never grabs anything
@@ -3094,19 +3098,40 @@ private:
         if ((setting("diag_swim") > 0.0) && stereoLatched && (diagGorillaStartS != 0.0) && !diagClimb) {
             const double t = displayS - diagGorillaStartS - setting("diag_gorilla");
             if ((t >= 0.0) && (t < setting("diag_swim"))) {
-                // breaststroke: a quick pull back past the hips, a slow reach forward, 1.2 s each
+                // breaststroke: a quick pull back past the hips, a slow reach forward, 1.2 s each.
+                // diag_swim_style 1, as a person swims: the reach as quick as the pull (0.4 s
+                // each, 1.5 m/s), the palms facing back on the pull and turned edge-on (facing
+                // each other) on the reach, then a 0.4 s glide
+                const bool real = (setting("diag_swim_style") == 1.0);
                 const float ph = float(std::fmod(t, 1.2) / 1.2);
                 float z;
-                if (ph < 0.3f) {
-                    z = -0.5f + 0.6f * (ph / 0.3f);
+                bool pulling;
+                if (real) {
+                    pulling = ph < 1.0f / 3.0f;
+                    if (pulling) {
+                        z = -0.5f + 0.6f * (ph * 3.0f);
+                    } else if (ph < 2.0f / 3.0f) {
+                        z = 0.1f - 0.6f * ((ph - 1.0f / 3.0f) * 3.0f);
+                    } else {
+                        z = -0.5f;
+                    }
                 } else {
-                    z = 0.1f - 0.6f * ((ph - 0.3f) / 0.7f);
+                    pulling = ph < 0.3f;
+                    if (pulling) {
+                        z = -0.5f + 0.6f * (ph / 0.3f);
+                    } else {
+                        z = 0.1f - 0.6f * ((ph - 0.3f) / 0.7f);
+                    }
                 }
                 for (int i = 0; i < 2; i++) {
                     h.hand[i][0] = h.head[0] + (i == 0 ? -0.3f : 0.3f);
                     h.hand[i][1] = h.head[1] - 0.35f;
                     h.hand[i][2] = h.head[2] + z;
-                    h.grip[i] = (ph < 0.3f) ? 1.0f : 0.0f;   // the pull strokes, the reach doesn't
+                    h.grip[i] = pulling ? 1.0f : 0.0f;   // the pull strokes, the reach doesn't
+                    // the palm's axis: along the stroke on the pull, across it on the reach
+                    h.hand_palm[i][0] = pulling ? 0.0f : 1.0f;
+                    h.hand_palm[i][1] = 0.0f;
+                    h.hand_palm[i][2] = pulling ? 1.0f : 0.0f;
                 }
                 h.valid = 1;
                 h.diag_climb = 2;   // the game side: find water and drop in
@@ -3284,6 +3309,7 @@ private:
         h.hud_always = ((setting("wrist_hud") != 0.0) && (setting("hud_visible") != 0.0)) ? 1 : 0;
         h.pause_overlay = (setting("pause_overlay") != 0.0) ? 1 : 0;
         h.swim_accel = float(setting("swim_accel"));
+        h.swim_palm = float(setting("swim_palm"));
         // a counter, so the game (30 Hz) can't miss one between display frames
         h.diag_tag = 0;
         if ((setting("diag_tag_anywhere") > 0.0) && (diagGorillaStartS != 0.0)) {

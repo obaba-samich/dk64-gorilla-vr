@@ -65,6 +65,8 @@ typedef struct dk64vr_hands {
     float swim_accel;        // swimming: speed gained per second per hand speed (MonkeSwim 1.17)
     int32_t hud_always;      // the HUD is on the wrists: the game keeps its counters and melons up
     int32_t pause_overlay;   // the pause menu floats over the held 3D world: no screenshot behind it
+    float hand_palm[2][3];   // the controller's side axis (unit): the way the palm faces, either sign
+    float swim_palm;         // swimming: how much a hand's push depends on its palm facing its motion (0: not)
 } dk64vr_hands;
 
 // Game to host, once per game frame. Game units, world space.

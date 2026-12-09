@@ -61,6 +61,9 @@ static const sfvr_setting_key port_keys[] = {
 	// strokes. swim_accel is the speed a stroke gives per second per metre a second of hand speed.
 	{ "swim_grip", SFVR_SETTING_BOOL, 0.0, 0.0, 1.0, NULL },
 	{ "swim_accel", SFVR_SETTING_FLOAT, 1.17, 0.2, 4.0, NULL },
+	// Swimming: how much a hand's push depends on its palm meeting the water (0: not at all; 0.85:
+	// a hand moving edge-on pushes 15%), so the reach back doesn't undo the stroke.
+	{ "swim_palm", SFVR_SETTING_FLOAT, 0.85, 0.0, 1.0, NULL },
 	// Release speed multiplier and cap (metres a second of world speed).
 	{ "jump_multiplier", SFVR_SETTING_FLOAT, 1.1, 0.5, 3.0, NULL },
 	{ "max_jump_speed", SFVR_SETTING_FLOAT, 6.5, 1.0, 20.0, NULL },
@@ -90,6 +93,7 @@ static const sfvr_setting_key port_keys[] = {
 	{ "diag_climb", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
 	// Diagnostic: after diag_gorilla's rowing, breaststroke for this many seconds. 0 = off.
 	{ "diag_swim", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
+	{ "diag_swim_style", SFVR_SETTING_INT, 0.0, 0.0, 1.0, NULL },
 	// Diagnostic: after diag_gorilla's rowing, put the body by the nearest open barrel and move
 	// it in, for this many seconds (the log says whether the barrel took it). 0 = off.
 	{ "diag_barrel", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
