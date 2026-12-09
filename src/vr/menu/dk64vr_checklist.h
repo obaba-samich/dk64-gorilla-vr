@@ -142,6 +142,7 @@ static const ChecklistItem kChecklist[] = {
     { "s13-10", "Arm HUD: melons, bananas, coins and golden bananas always show in play", "This round (D51)" },
     { "s13-11", "Arm HUD: after a cutscene the melons still show", "This round (D51)" },
     { "s13-12", "Main menu into the game: 3D comes as the map fades in, not after", "This round (D51)" },
+    { "s13-13", "Main menu (ADVENTURE barrels): the jungle and DK in 3D on the big screen, the barrels floating in front", "This round (D51)" },
 };
 
 constexpr int kChecklistCount = int(sizeof(kChecklist) / sizeof(kChecklist[0]));
