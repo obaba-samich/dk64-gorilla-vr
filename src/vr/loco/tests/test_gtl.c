@@ -294,6 +294,25 @@ static void test_grip_hold_climbs(void) {
     CHECK(r.s.body.y - y0 < 1.0f, "let go: back down %f", r.s.body.y - y0);
 }
 
+/* Letting go of a climb isn't a throw (a Gorilla Tag Climbing script: velocity = hand velocity x
+ * 0.5): the body carries on at half the speed the pull gave it. */
+static void test_climb_release_half_speed(void) {
+    rig r;
+    float up;
+    rig_init(&r, V(-3, 2, 3), V(3, 2, 3));
+    rig_start(&r, V(0, 40, 0));
+    r.in.hand_hold[0] = r.in.hand_hold[1] = 1;
+    rig_step(&r, 1, Z3, Z3, Z3);
+    r.launches = 0;
+    rig_step(&r, 10, V(0, -1.0f, 0), V(0, -1.0f, 0), Z3);   /* pull down: the body climbs at 1/DT */
+    r.in.hand_hold[0] = r.in.hand_hold[1] = 0;
+    rig_step(&r, 1, Z3, Z3, Z3);
+    up = r.ev.launch_velocity.y;
+    CHECK(r.launches == 1, "letting go mid-pull launched %d times", r.launches);
+    CHECK(up > 0.4f / DT && up < 0.6f / DT, "release speed %f, wanted about %f", up, 0.5f / DT);
+    CHECK(!r.s.hand[0].held && !r.s.hand[1].held, "the hands still count as held");
+}
+
 static void test_wall_climb(void) {
     rig r;
     float y0;
@@ -800,6 +819,7 @@ int main(void) {
         { "hand stays put while stuck", test_hand_stays_put_while_stuck },
         { "lift off releases without dragging", test_lift_off_releases_without_dragging },
         { "fast push launches", test_fast_push_launches },
+        { "climb release half speed", test_climb_release_half_speed },
         { "multiplier and cap", test_multiplier_and_cap },
         { "slow release does not launch", test_slow_release_does_not_launch },
         { "history length matters", test_history_length_matters },
