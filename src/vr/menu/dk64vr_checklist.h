@@ -140,6 +140,9 @@ static const ChecklistItem kChecklist[] = {
     { "s13-8", "Barrels: open the hand slowly: it drops by your feet", "This round (D51)" },
     { "s13-9", "Barrels: one in each hand; the other hand can't take the one you hold", "This round (D51)" },
     { "s13-10", "Arm HUD: melons, bananas, coins and golden bananas always show in play", "This round (D51)" },
+    { "s13-11", "Arm HUD: after a cutscene the melons still show", "This round (D51)" },
+    { "s13-12", "Main menu into the game: 3D comes as the map fades in, not after", "This round (D51)" },
+    { "s13-13", "Main menu (ADVENTURE barrels): the jungle and DK in 3D on the big screen, the barrels floating in front", "This round (D51)" },
     { "s14-0", "Start DK64 from the WiVRn lobby (the headset's app list, after connecting): the game starts in VR", "This round (D53)" },
     { "s14-1", "Pause (Start): the world stays around you as it was, the menu floats in front of it (no flat screenshot)", "This round (D53)" },
     { "s14-2", "Pause: the stick moves through the menu; resume: the world moves again with one short fade", "This round (D53)" },
@@ -153,9 +156,6 @@ static const ChecklistItem kChecklist[] = {
     { "s14-10", "Intro: no switch to or from the cinema faster than every 3 s", "This round (D53)" },
     { "s14-11", "Swim: pull back with palms facing back, reach forward with them edge-on (hands together): you go forward", "This round (D53)" },
     { "s14-12", "Swim: try Swim with palms at 85% (default), 60% and 100%; note which feels right", "This round (D53)" },
-    { "s13-11", "Arm HUD: after a cutscene the melons still show", "This round (D51)" },
-    { "s13-12", "Main menu into the game: 3D comes as the map fades in, not after", "This round (D51)" },
-    { "s13-13", "Main menu (ADVENTURE barrels): the jungle and DK in 3D on the big screen, the barrels floating in front", "This round (D51)" },
 };
 
 constexpr int kChecklistCount = int(sizeof(kChecklist) / sizeof(kChecklist[0]));
