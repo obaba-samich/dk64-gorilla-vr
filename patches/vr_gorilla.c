@@ -673,6 +673,125 @@ static f32 vr_climbable_dist_at(f32 px, f32 py, f32 pz, s32 *count, f32 *reach, 
 static f32 vr_climbable_dist(f32 px, f32 py, f32 pz, s32 *count, f32 *reach) {
     return vr_climbable_dist_at(px, py, pz, count, reach, NULL);
 }
+static s32 vr_tag_settled;          // (defined with Tag Anywhere below)
+
+// Diagnostics (diag_wall, host phases 6 press / 7 climb / 8 thrown): at the start of each round
+// the Kong is stood 0.5 m from the nearest wall, facing it; then how far past the wall's face the
+// hands and the body ever got (negative: through it), and how high the climb went.
+static void vr_diag_wall(Actor *player, u8 st) {
+    static s32 last_phase, found, found_map;
+    static f32 wp[3], wn[3], start[3], start_y, min_hand, min_body, max_up, max_speed;
+    static u32 through_logged;
+    s32 phase = vr_hands.diag_climb;
+    s32 h;
+    if (phase < 6 || phase > 8) {
+        last_phase = phase;
+        return;
+    }
+    if (phase == 6 && last_phase != 6 && vr_tag_settled > 30) {
+        s32 ring, k;
+        found = 0;
+        for (ring = 1; ring <= 60 && !found; ring++) {
+            for (k = 0; k < 16 && !found; k++) {
+                f32 a = (f32)k * (VR_TWO_PI / 16.0f), r = (f32)ring * 8.0f;
+                gtl_vec3 q, from;
+                gtl_hit hit;
+                q.x = player->x_position + vr_sin(a) * r;
+                q.y = player->y_position + 20.0f;
+                q.z = player->z_position + vr_cos(a) * r;
+                from.x = player->x_position; from.y = q.y; from.z = player->z_position;
+                if (vr_wall_touching(q, from, 6.0f, &hit)) {
+                    f32 fy, wy, yaw, sx, sz;
+                    sx = q.x + hit.normal.x * (6.0f + 0.5f * vr_ws);
+                    sz = q.z + hit.normal.z * (6.0f + 0.5f * vr_ws);
+                    if (!vr_floor_at(player, sx, sz, q.y + 40.0f, &fy)
+                        || (func_global_asm_8066715C(&wy) && wy > fy + 5.0f)) {
+                        continue;   // no floor there, or water: a wall on dry land only
+                    }
+                    found = 1;
+                    wp[0] = q.x; wp[1] = q.y; wp[2] = q.z;
+                    wn[0] = hit.normal.x; wn[1] = 0.0f; wn[2] = hit.normal.z;
+                    player->x_position = sx;
+                    player->z_position = sz;
+                    player->y_position = fy;
+                    yaw = vr_atan2(-wn[0], -wn[2]);
+                    player->y_rotation = vr_heading_to_game(yaw);
+                    vr_initialised = 0;
+                    start_y = player->y_position;
+                    start[0] = sx; start[1] = fy + 20.0f; start[2] = sz;
+                    found_map = current_map;
+                    recomp_printf("[vr-wall] placed %.0f units from a wall at %.0f %.0f %.0f (normal %.2f %.2f), map %d\n",
+                        6.0f + 0.5f * vr_ws, q.x, q.y, q.z, wn[0], wn[2], current_map);
+                }
+            }
+        }
+        if (!found) {
+            recomp_printf("[vr-wall] no wall on dry land within 480 units in map %d\n", current_map);
+        }
+        min_hand = min_body = 1e9f;
+        max_up = 0.0f;
+        max_speed = 0.0f;
+        through_logged = 0;
+    }
+    if (found && current_map != found_map) {
+        found = 0;   // (warped: this round's wall is in another map)
+    }
+    if (found && phase != last_phase && (phase == 7 || phase == 8)) {
+        // back to the start spot, facing the wall: pressing it pushed the body away (as it should)
+        // out of reach of the wall, where a person would step back in
+        player->x_position = start[0];
+        player->z_position = start[2];
+        player->y_position = start[1] - 20.0f;
+        player->y_rotation = vr_heading_to_game(vr_atan2(-wn[0], -wn[2]));
+        vr_initialised = 0;
+        start_y = player->y_position;
+        max_up = 0.0f;
+        recomp_printf("[vr-wall] phase %d: back at the start, 0.5 m from the wall\n", phase);
+    }
+    if (found) {
+        f32 db = (player->x_position - wp[0]) * wn[0] + (player->z_position - wp[2]) * wn[2];
+        f32 sp = vr_sqrt(vr_loco.velocity.x * vr_loco.velocity.x + vr_loco.velocity.z * vr_loco.velocity.z) / vr_ws;
+        if (db < min_body) min_body = db;
+        if (player->y_position - start_y > max_up) max_up = player->y_position - start_y;
+        if (sp > max_speed) max_speed = sp;
+        for (h = 0; h < 2; h++) {
+            gtl_vec3 hp = vr_loco.hand[h].pos;
+            f32 dh = (hp.x - wp[0]) * wn[0] + (hp.z - wp[2]) * wn[2];
+            // only where the wall is: a hand above its top or off its end isn't in it
+            s16 a0, a1;
+            if (dh < min_hand && dh < 0.0f && func_global_asm_80671E00(hp.x, hp.y, hp.z, 1.0f, &a0, &a1, 1, 0)) {
+                min_hand = dh;
+            } else if (dh >= 0.0f && dh < min_hand) {
+                min_hand = dh;
+            }
+        }
+        if (db < -12.0f && !through_logged && (vr_frame % 6) == 0) {
+            // past the wall's plane: through it only if a wall lies on the straight line back to
+            // where the round began (a curved wall's plane is passed by sliding along it)
+            s32 i, n = 24;
+            f32 by = player->y_position + 20.0f;
+            for (i = 1; i < n; i++) {
+                f32 t = (f32)i / (f32)n;
+                s16 a0, a1;
+                if (func_global_asm_80671E00(start[0] + (player->x_position - start[0]) * t, start[1] + (by - start[1]) * t,
+                        start[2] + (player->z_position - start[2]) * t, 2.0f, &a0, &a1, 1, 0)) {
+                    through_logged = 1;
+                    recomp_printf("[vr-wall] THROUGH: a wall between the start and the body, %.0f units past the wall's plane (phase %d, state %d)\n",
+                        -db, phase, st);
+                    break;
+                }
+            }
+        }
+        if ((vr_frame % 18) == 0) {
+            recomp_printf("[vr-wall] phase %d: body %.1f from the wall (min %.1f), hands min %.1f, up %+.0f (max %+.0f), speed %.1f m/s (max %.1f), touching %d %d, wall hits %u, state %d\n",
+                phase, db, min_body, min_hand, player->y_position - start_y, max_up, sp, max_speed,
+                vr_loco.hand[0].touching, vr_loco.hand[1].touching, vr_wall_hits, st);
+            min_hand = 1e9f;
+        }
+    }
+    last_phase = phase;
+}
+
 static s32 vr_vine_held;
 static s32 vr_drive_fallback_logged;
 
@@ -1956,6 +2075,7 @@ void vr_gorilla_pre_frame(void) {
             recomp_printf("[vr-loco] diag climb: y %.0f (%+.0f), state %d, holding %d\n", player->y_position,
                 player->y_position - vr_climb_diag_y, st, vr_grip_climbing);
         }
+        vr_diag_wall(player, st);
         if ((st == 13 || (st == 66 && vr_barrel_cooldown == 0) || st == 93 || st == 94) && vr_tree_cooldown == 0 && vr_extra_frames == 0) {
             // remember where it latched: a trunk (or ladder, ledge) the grips can hold from now on
             s32 k, known = 0;

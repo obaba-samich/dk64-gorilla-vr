@@ -2674,6 +2674,10 @@ private:
             diagWarpPlayed += std::min(displayS - diagWarpLastS, 0.1);  // a gap (loading) counts 0.1 s
         }
         diagWarpLastS = displayS;
+        const int stops = int(setting("diag_warp_stops"));
+        if ((stops > 0) && (diagWarpTourDone >= stops)) {
+            return;   // (a test that only wants to be somewhere: diag_warp_stops = 1)
+        }
         if (diagWarpPlayed >= every) {
             diagWarpPlayed = 0.0;
             diagWarpTourDone++;
@@ -2685,6 +2689,82 @@ private:
                 dk64vr_logf("test: warp tour done");
             }
         }
+    }
+
+    // Where the game's ground is under the eyes, relative to the head (metres): the real floor
+    // (match_height), or DK's eye height (21 units) at the Kong size.
+    float diagFloorRel(const dk64vr_hands &h) const {
+        float floorRel = -21.0f / float(setting("gorilla_world_scale")) - h.head[1];
+        if (setting("match_height") != 0.0) {
+            floorRel = ((floorTracked && (setting("seated") == 0.0)) ? (floorLocalY - origin.p.y)
+                                                                     : -float(setting("standing_eye_height"))) + 0.05f - h.head[1];
+        }
+        return floorRel;
+    }
+
+    // Diagnostic hands (diag_wall): the game side stands the Kong 0.5 m from the nearest wall,
+    // facing it, at the start of each 30 s round. 0-8 s both hands reach into the wall and keep
+    // pushing (they must stop on it, the body pushed back); 8-20 s hand over hand up it, pressed
+    // in, no grips (Gorilla Tag's wall climb: the body must rise); 20-30 s hard rowing on the
+    // floor towards it (a fast throw: the body must stop at it, never come out the other side).
+    void diagWallHands(dk64vr_hands &h, double t) {
+        const float ph = float(std::fmod(t, 30.0));
+        auto ramp = [](float a, float b, float u) { return a + (b - a) * std::clamp(u, 0.0f, 1.0f); };
+        if (ph < 8.0f) {
+            const float sway = 0.15f * std::sin(ph * 2.0f);
+            for (int i = 0; i < 2; i++) {
+                h.hand[i][0] = h.head[0] + (i == 0 ? -0.2f : 0.2f) + sway;
+                h.hand[i][1] = h.head[1] - 0.2f;
+                h.hand[i][2] = h.head[2] - ramp(0.2f, 1.1f, ph / 3.0f);
+                h.grip[i] = 0.0f;
+            }
+            h.diag_climb = 6;
+        }
+        else if (ph < 20.0f) {
+            // each hand: 0.5 s reaching up off the wall, 0.7 s pressed in and pulled down
+            for (int i = 0; i < 2; i++) {
+                const float q = std::fmod((ph - 8.0f) / 1.2f + (i == 0 ? 0.0f : 0.5f), 1.0f);
+                float y, z;
+                // (pressed as far as the first part reached: that push moved the body back)
+                if (q < 0.42f) {
+                    const float u = q / 0.42f;
+                    y = ramp(-0.45f, 0.35f, u);
+                    z = -0.45f;
+                }
+                else {
+                    const float u = (q - 0.42f) / 0.58f;
+                    y = ramp(0.35f, -0.45f, u);
+                    z = -1.15f;
+                }
+                h.hand[i][0] = h.head[0] + (i == 0 ? -0.2f : 0.2f);
+                h.hand[i][1] = h.head[1] + y;
+                h.hand[i][2] = h.head[2] + z;
+                h.grip[i] = 0.0f;
+            }
+            h.diag_climb = 7;
+        }
+        else {
+            // 0.5 s strokes: hands on the floor swept back 0.9 m, then up and forward again
+            const float q = std::fmod(ph - 20.0f, 0.5f) / 0.5f;
+            const float floorRel = diagFloorRel(h);
+            for (int i = 0; i < 2; i++) {
+                float y, z;
+                if (q < 0.5f) {
+                    z = ramp(-0.6f, 0.3f, q / 0.5f);
+                    y = floorRel - 0.05f;
+                }
+                else {
+                    z = ramp(0.3f, -0.6f, (q - 0.5f) / 0.5f);
+                    y = floorRel + 0.5f;
+                }
+                h.hand[i][0] = h.head[0] + (i == 0 ? -0.3f : 0.3f);
+                h.hand[i][1] = h.head[1] + y;
+                h.hand[i][2] = h.head[2] + z;
+                h.grip[i] = 0.0f;
+            }
+            h.diag_climb = 8;
+        }
+        h.valid = 1;
     }
 
     // Diagnostic hands (diag_gorilla): row along the floor for four strokes, then a hard push and
@@ -2723,12 +2803,7 @@ private:
         // the strokes were written for a floor 0.81 m under the eyes; move them to the real one
         // where the game's ground is under the eyes: the real floor (match_height), or DK's eye
         // height (21 units) at the Kong size
-        float floorRel = -21.0f / float(setting("gorilla_world_scale")) - h.head[1];
-        if (setting("match_height") != 0.0) {
-            floorRel = ((floorTracked && (setting("seated") == 0.0)) ? (floorLocalY - origin.p.y)
-                                                                     : -float(setting("standing_eye_height"))) + 0.05f - h.head[1];
-        }
-        y += floorRel + 0.95f;   // the stroke's low point (-0.95) lands on the ground, no deeper
+        y += diagFloorRel(h) + 0.95f;   // the stroke's low point (-0.95) lands on the ground, no deeper
         for (int i = 0; i < 2; i++) {
             h.hand[i][0] = h.head[0] + (i == 0 ? -0.25f : 0.25f);
             h.hand[i][1] = h.head[1] + y;
@@ -2998,6 +3073,13 @@ private:
                 }
                 h.valid = 1;
                 h.diag_climb = 5;   // the game side: stand by the nearest barrel, keg, boulder or vase
+                diagClimb = true;
+            }
+        }
+        if ((setting("diag_wall") > 0.0) && stereoLatched && (diagGorillaStartS != 0.0) && !diagClimb) {
+            const double t = displayS - diagGorillaStartS - setting("diag_gorilla");
+            if ((t >= 0.0) && (t < setting("diag_wall"))) {
+                diagWallHands(h, t);
                 diagClimb = true;
             }
         }
