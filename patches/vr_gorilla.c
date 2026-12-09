@@ -3227,6 +3227,12 @@ RECOMP_PATCH void func_global_asm_806F4D70(u8 playerIndex, f32 x, f32 y, f32 z, 
     }
 }
 
+// The pause menu floats over the held 3D world in VR (pause_overlay): the screenshot of the world
+// the game draws behind it is left out (patches_framebuffer.c), so only the menu is on its layer.
+s32 vr_pause_overlay_on(void) {
+    return recomp_vr_is_active() && vr_hands.pause_overlay;
+}
+
 // ---------------------------------------------------------------------------------------------
 // The wrist HUD keeps the stats up (the user: the melons and all the counters always show, on the
 // arms). The game shows a counter for a few seconds when it changes (its slot queue, gSlotQueue at

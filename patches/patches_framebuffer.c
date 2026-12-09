@@ -49,6 +49,7 @@ typedef struct {
 } Struct8070A848;
 
 u16 stored_framebuffer[320 * 240];
+s32 vr_pause_overlay_on(void);
 
 extern Actor *gCurrentActorPointer;
 extern void addActorToTextOverlayRenderArray(void *arg0, Actor *arg1, u8 arg2);
@@ -175,7 +176,10 @@ RECOMP_PATCH Gfx *func_global_asm_80629300(Gfx *dl) {
                     gDPSetCombineMode(dl++, G_CC_MODULATEI_PRIM, G_CC_MODULATEI_PRIM); // @recomp: Remove alpha texture stuff
                     // Blurs it a little
                     gDPSetPrimColor(dl++, 0, 0, 0x80, 0x80, 0x80, 0xFF);
-                    func_global_asm_807023E8(&dl, stored_framebuffer, 0, 0x140, 0xF0, 0x20, 0x20, 0.0f, 0.0f, 319.0f, 239.0f, 0.0f, 0.0f);
+                    // @vr: in VR the menu floats over the held 3D world instead (vr_gorilla.c)
+                    if (!vr_pause_overlay_on()) {
+                        func_global_asm_807023E8(&dl, stored_framebuffer, 0, 0x140, 0xF0, 0x20, 0x20, 0.0f, 0.0f, 319.0f, 239.0f, 0.0f, 0.0f);
+                    }
                     // Add a feathering call to add a little distortion
                     // func_global_asm_807024E0(&dl, stored_framebuffer, 0, 0x140, 0xF0, 0x10, 0x50, 0, 0.0f, 320, 239.0f, 0, 0.0f, 1, 0x10, 1, NULL);
                     if (global_properties_bitfield & 0x40) {

@@ -546,11 +546,13 @@ public:
         const double now = monotonicSeconds();
         probing = (setting("probe_seconds") > 0.0) && ((now - sessionStartS) < setting("probe_seconds"));
         updateStereoLatch();
-        if (!probing && stereoLatched && (!frozen || settingsPreview)) {
+        if (!probing && stereoLatched && (!frozen || settingsPreview || pauseOverlay)) {
             frameMode = RT64::VrFrame::Mode::Stereo;
             frame.eyeWidth = eyeChain[0].width;
             frame.eyeHeight = eyeChain[0].height;
-            acquireEyes();
+            if (!(frozen && pauseOverlay)) {
+                acquireEyes();   // (the pause overlay keeps the held images: no new eye images)
+            }
         }
         else {
             frameMode = RT64::VrFrame::Mode::Flat;
@@ -1104,7 +1106,8 @@ public:
     plume::RenderFramebuffer *hudAcquire(uint32_t hudCalls, uint64_t hudSignature, uint32_t *width, uint32_t *height) override {
         lastHudCalls = hudCalls;
         hudGameFrames++;
-        const bool hudWanted = (setting("hud_visible") != 0.0) || mainMenuCinema(gameState());  // the main menu's barrels are its menu
+        // the main menu's barrels and the pause menu are menus, not the HUD
+        const bool hudWanted = (setting("hud_visible") != 0.0) || mainMenuCinema(gameState()) || pauseOverlay;
         if ((hudCalls == 0) || !hudWanted || (hudChain.handle == XR_NULL_HANDLE) || (frameMode != RT64::VrFrame::Mode::Stereo)) {
             hudShown = false;
             hudSignatureShown = 0;
@@ -1327,7 +1330,7 @@ public:
             const int fadeLevel = int(std::lround(fadeAlpha * float(FadeLevels - 1)));
             const bool panelShown = (settingsPreview && vrMenuOpen) || (!stereoShown && !probing && (!frozen || pausePanel || menuPanel));
             if (uiReady && (fadeLevel > 0)) {
-                const float fadeDistance = panelShown ? (float(setting("panel_distance")) + 1.0f) : 0.3f;
+                const float fadeDistance = (panelShown || pauseOverlay) ? (float(setting("panel_distance")) + 1.0f) : 0.3f;
                 Pose ahead;
                 ahead.p = { 0.0f, 0.0f, -fadeDistance };
                 fadeQuad = uiQuad(viewSpace, ahead, 96, 32, 10.0f * fadeDistance, 10.0f * fadeDistance, fadeLevel);
@@ -1360,7 +1363,7 @@ public:
 
             // The HUD: a roll-free quad following the head (standard.md section 4), nearer than
             // what it overlaps (lesson 2); in first person it marks the game camera's aim.
-            if (stereoShown && hudShown && hudReleasedOnce) {
+            if ((stereoShown || pauseOverlay) && hudShown && hudReleasedOnce) {
                 if (!armHudQuads(extraQuads)) {
                     extraQuads.push_back(hudQuad());
                 }
@@ -2185,7 +2188,7 @@ private:
             eyeSubmitPose[eye] = poseMul(origin, eyeInHead[eye]);
         }
 
-        dumpDue = ((nextDumpFrame > 0) && (dumpsDone < uint64_t(setting("dump_count"))) && (stereoFrames + 1 >= nextDumpFrame)) || (menuEyeDump && stereoLatched && !frozen && !probing);
+        dumpDue = ((nextDumpFrame > 0) && (dumpsDone < uint64_t(setting("dump_count"))) && (stereoFrames + 1 >= nextDumpFrame)) || (menuEyeDump && stereoLatched && (!frozen || pauseOverlay) && !probing);
         if (dumpDue && menuEyeDump) {
             menuEyeDump = false;
         }
@@ -2308,6 +2311,7 @@ private:
         }
 
         updateFreeze(state, published);
+        updatePauseOverlay(state);
         if (frozen) {
             return;  // the cinema stays as it was until the world is live again
         }
@@ -2353,6 +2357,42 @@ private:
             && ((state.scene == DK64VR_SCENE_MENU) || (state.scene == DK64VR_SCENE_TRANSITION));
     }
 
+    // The pause menu floating over the 3D world (pause_overlay; the user: pausing froze the view
+    // with a flat screen in front, it should overlay like the transitions). DK64 stops drawing
+    // the world while paused (it shows a screenshot of it behind the menu, which the patch leaves
+    // out in VR: patches_framebuffer.c), so the last 3D images are held, world-locked as in a
+    // transition, slightly dimmed, and the pause menu, 2D, comes through as the HUD layer: the
+    // frame stays in stereo mode with no eye images taken (they would be black).
+    bool pauseOverlayWanted(const dk64vr_game_state &state) const {
+        return (setting("pause_overlay") != 0.0) && (state.frame != 0) && (state.scene == DK64VR_SCENE_PAUSE);
+    }
+
+    // Where the pause menu floats: in front of the eyes as the pause began, level, at the
+    // flat panel's distance and size, world-locked (head-locked text is hard to read in VR).
+    void updatePauseOverlay(const dk64vr_game_state &state) {
+        const bool on = stereoLatched && frozen && haveFrozenViews && pauseOverlayWanted(state);
+        if (on && !pauseOverlay) {
+            Pose head;
+            head.q = quatMul(origin.q, headInOriginQ);
+            head.p = { 0.5f * (eyeSubmitPose[0].p.x + eyeSubmitPose[1].p.x), 0.5f * (eyeSubmitPose[0].p.y + eyeSubmitPose[1].p.y) - headFloorLift,
+                0.5f * (eyeSubmitPose[0].p.z + eyeSubmitPose[1].p.z) };
+            const float distance = std::max(0.4f, float(setting("panel_distance")));
+            pauseHudPose = noRollPose(head.q, head.p, distance);
+            pauseHudWidth = std::max(0.3f, float(setting("panel_width")));
+            dk64vr_logf("pause: the menu over the held world, %.2f m ahead, %.2f m wide", distance, pauseHudWidth);
+            pauseOverlaySinceS = displayS;
+        }
+        if (on && !pauseDiagDumped && (setting("diag_start_at") > 0.0) && (displayS - pauseOverlaySinceS > 1.5)) {
+            pauseDiagDumped = true;
+            menuEyeDump = true;   // diagnostics: the eyes and the HUD image with the pause up
+            dk64vr_logf("pause: dumping the eyes and the menu (diag_start_at)");
+        }
+        else if (!on && pauseOverlay) {
+            dk64vr_logf("pause: overlay off");
+        }
+        pauseOverlay = on;
+    }
+
     // Transitions and the pause menu in stereo (docs section 4, "Transitions and pause"): the
     // world freezes at once on the last stereo images (submitted again with their own poses, so
     // they stay world-locked), a map transition fades it to black, the pause menu dims it and
@@ -2394,8 +2434,9 @@ private:
             }
         }
 
-        // The pause menu's panel, latched both ways.
-        const bool pauseWant = frozen && published && (state.scene == DK64VR_SCENE_PAUSE);
+        // The pause menu's panel, latched both ways (pause_overlay off; on, the menu floats over
+        // the held world instead: updatePauseOverlay).
+        const bool pauseWant = frozen && published && (state.scene == DK64VR_SCENE_PAUSE) && !pauseOverlayWanted(state);
         if (pauseWant != pausePanel) {
             if ((++pauseCount >= 6) && gameFramesHeld(pauseCount, pauseFrame, state, published)) {
                 pausePanel = pauseWant;
@@ -2407,7 +2448,9 @@ private:
             pauseCount = 0;
         }
 
-        fadeTarget = !frozen ? 0.0f : (((state.scene == DK64VR_SCENE_TRANSITION) && !pausePanel) ? 1.0f : ((pausePanel || menuPanel) ? 0.6f : fadeTarget));
+        fadeTarget = !frozen ? 0.0f
+                             : (((state.scene == DK64VR_SCENE_TRANSITION) && !pausePanel) ? 1.0f
+                                : ((pausePanel || menuPanel) ? 0.6f : (pauseOverlayWanted(state) ? 0.35f : fadeTarget)));
     }
 
     // The fade quad's alpha moves towards its target: to black in 0.15 s, back in 0.15 s.
@@ -3203,6 +3246,7 @@ private:
         h.real_arms = (setting("real_arms") != 0.0) ? 1 : 0;
         h.swim_grip = (setting("swim_grip") != 0.0) ? 1 : 0;
         h.hud_always = ((setting("wrist_hud") != 0.0) && (setting("hud_visible") != 0.0)) ? 1 : 0;
+        h.pause_overlay = (setting("pause_overlay") != 0.0) ? 1 : 0;
         h.swim_accel = float(setting("swim_accel"));
         // a counter, so the game (30 Hz) can't miss one between display frames
         h.diag_tag = 0;
@@ -4226,6 +4270,10 @@ private:
             quad.pose = toXr(cinemaHudPose);
             quad.size = { cinemaHudSize[0], cinemaHudSize[1] };
         }
+        if (pauseOverlay) {
+            quad.pose = toXr(pauseHudPose);
+            quad.size = { pauseHudWidth, pauseHudWidth * 0.75f };
+        }
 
         return quad;
     }
@@ -4834,6 +4882,11 @@ private:
     uint32_t cinemaLatchFrame = 0;      // the game frame cinemaLatchCount started on
     Pose cinemaScreen;
     Pose cinemaHudPose;
+    bool pauseOverlay = false;    // the pause menu floating over the held world
+    Pose pauseHudPose;
+    float pauseHudWidth = 1.0f;
+    double pauseOverlaySinceS = 0.0;
+    bool pauseDiagDumped = false;
     Vec3 cinemaEyeMid = { 0.0f, 0.0f, 0.0f };   // between the eyes when the screen was placed
     bool menuHudLogged = false;
     float cinemaHudSize[2] = { 3.6f, 2.7f };

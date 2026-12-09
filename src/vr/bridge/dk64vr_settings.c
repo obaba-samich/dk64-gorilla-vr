@@ -152,6 +152,9 @@ static const sfvr_setting_key port_keys[] = {
 	// The main menu in 3D: its jungle (the game camera's) as the 3D cinema, its barrels (2D
 	// sprites in the original too) floating in front of the screen. Off: the flat panel.
 	{ "menu_3d", SFVR_SETTING_BOOL, 1.0, 0.0, 1.0, NULL },
+	// The pause menu floating over the 3D world (its last frame held around you; DK64 draws no
+	// world while paused). Off: the held world dimmed, with the flat panel in front.
+	{ "pause_overlay", SFVR_SETTING_BOOL, 1.0, 0.0, 1.0, NULL },
 	// Stereo depth of the cinema: on-screen separation of a point at infinity as a fraction of
 	// the eye distance. The scene sits behind the screen plane (lesson 82). 0 = flat.
 	{ "cinema_depth", SFVR_SETTING_FLOAT, 0.6, 0.0, 1.0, NULL },

@@ -292,6 +292,8 @@ std::vector<Row> buildRows() {
           "Cutscenes, DK Arcade and Jetpac on a TV in a dark room. Off: the screen floats in black.", W::Always, false, Virt::None, nullptr },
         { "menu_3d", "menu_3d", H, "Main menu in 3D", K::Toggle, {}, 0, 0, 0, F::None,
           "The main menu's jungle in 3D on the cinema screen, the barrels floating in front of it. Off: the flat panel.", W::Always, false, Virt::None, nullptr },
+        { "pause_overlay", "pause_overlay", H, "Pause menu over the world", K::Toggle, {}, 0, 0, 0, F::None,
+          "The pause menu floats in front of the 3D world, held around you as it was when you paused. Off: the flat panel in front of the dimmed world.", W::Always, false, Virt::None, nullptr },
         { "cinema_distance", "cinema_distance", H, "Cinema distance", K::Slider, {}, 1.5, 10, 0.1, F::Metres,
           "How far away the cinema screen sits.", W::Cinema, false, Virt::None, nullptr },
         { "cinema_width", "cinema_width", H, "Cinema width", K::Slider, {}, 1, 10, 0.1, F::Metres,
