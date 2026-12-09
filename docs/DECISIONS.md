@@ -617,3 +617,38 @@ and the jungle in the eyes, so it needed no RT64 work:
 - Why D50 and D51 thought it needed RT64 work: their eye dumps fell on the file screen (GAME 1,
   a leaf wall), which comes a second after the barrel screen in the headless runs and has no
   barrels in any mode. A flat panel dump of the barrel screen showed what to look for.
+
+### D53. Headset round 3: walls, pause over the world, counters on the forearms, hand prediction, steep shots, palms
+"Pause only froze the camera; the arm HUD isn't on the arms; fast arms stick out; some walls
+can be walked through; the new-save intro's camera angles are off; swimming and climbing are
+still bad." Each was measured headless before and after:
+- Walls: hands and the body only met floors and step edges (the core's sweep asks the game
+  for floors). They now also ask the game's own wall test (collisionTestSphere, 0x80671E00 in
+  the newer decomp): the free headings it returns put the wall's normal in the middle of the
+  blocked arc. `diag_wall` puts the Kong half a metre from a wall and presses it, climbs it
+  hand over hand, and throws at it: in DK's Treehouse 0 crossings in 3 rounds, hands stop at
+  the face, throws stop 1-3 units short, climbing lifts the body up to 30 units.
+- Pause: DK64 stops drawing the world while paused and draws a screenshot of it behind the
+  menu (screenWipeDraw's case 7), so in VR the eyes held a frozen 3D view while the menu sat
+  on a flat panel. Now (`pause_overlay`, on) the screenshot is skipped and the menu floats
+  2 m ahead over the held world, like the transition fades; off gives the old panel.
+- Arm HUD: the two halves of the HUD image on the wrists were small and off the arm. The
+  counters are now cut out one by one and laid side by side along the forearms, face up and
+  tilted to the eyes, 7 cm a counter (`wrist_hud_size`): melons and bananas on the left arm,
+  coins, ammo, oranges, crystals, instrument, film in two rows on the right.
+- Fast swings: the game draws the hands from 30 Hz logic, 50-80 ms behind the controllers.
+  The game's hands are now the runtime's predicted pose `hand_lead_ms` (45) ahead. Not
+  testable headless: the sim's controllers move by script.
+- Steep shots: immersive cutscenes level the camera's pitch (`level_pitch`), which aims steep
+  shots at the horizon. A shot pitched over 28 degrees plays on the cinema until it's back
+  under 18, held at least 3 s (`steep_shots_cinema`). The new-save intro (a copy of the run
+  folder with no saves) switched on 9 steep shots between -55 and +89 degrees.
+- Swimming: the hand-speed rule (D50) pushes against any hand faster than 1 m/s, so a
+  stroke and a reach at the same speed cancel; only a recovery slower than 1 m/s ever moved
+  you (and the scripted test was built that way). Each hand now pushes by how squarely its
+  palm (the controller's side axis) meets the water, like a paddle: `swim_palm` 0.85 leaves an
+  edge-on hand 15%. `diag_swim_style = 1` swims as a person does (pull and reach 0.4 s each at
+  1.5 m/s, palms back then edge-on).
+- Start DK64 from the headset: `tools/install-play.sh` adds a desktop entry with the
+  X-WiVRn-VR category, which WiVRn lists in its lobby; `tools/headset-start.sh` starts the game
+  in VR. WiVRn places the entry itself (a fixed corner button would need its client rebuilt).

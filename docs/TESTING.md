@@ -66,7 +66,12 @@ dumps and logs) · ⬜ not checked yet · ❌ known broken / not implemented
 | Throws carry DK (flown by the core, D29) | 🧪 | `launch ... m/s` then `throw over (grabbed)` 10-37 frames later; 19 throws in 2 minutes |
 | Hands let go of ledge sides | 🧪 | 123 contacts in 2 minutes instead of 2 (D29) |
 | Climbing a ledge / step by pulling down | ⬜ | wall contacts from floor-height steps; not exercised by the synthetic hands |
-| Flat walls stop the body | ⬜ | relies on the game's wall pass |
+| Climbing a wall hand over hand (D53) | 🧪 | `diag_wall` phase 7: up to +30 units a round, then a fall on letting go (no grips) |
+| Pause menu over the held world (D53) | 🧪 | `diag_start_at`: `pause: the menu over the held world, 2.00 m ahead`; the menu layer dump has no screenshot behind it; the stick still reaches the menu |
+| Counters along the forearms (D53) | ⬜ | log line only (`HUD: counters side by side along the forearms, 0.072 m`); crops checked against a play HUD dump; placement needs the headset |
+| Hand prediction (D53) | ⬜ | needs real controllers |
+| Steep cutscene shots on the cinema (D53) | 🧪 | new-save intro on a no-save copy of the run folder: 9 steep shots (-55 to +89 degrees) on the cinema, level ones immersive; one 0.8 s switch led to the 3 s hold |
+| Flat walls stop the hands and the body (D53) | 🧪 | `diag_wall` in DK's Treehouse (`diag_warp_first = 2`, `diag_warp_stops = 1`): 0 `THROUGH` lines in 3 rounds; pressing, the hands stop at the face; throws stop 1-3 units short. Before: no wall contacts at all, hands sank into room walls |
 | Swimming by the controllers' velocity (D50) | ✅ unit test, 🧪 | `diag_swim`: the scripted breaststroke reaches 6.0 m/s (cap 6.5), slow sink under water, no hidden sink on the seabed; unit tests for push, threshold, one hand, cap |
 | Checklist on the hand (D50) | ✅ unit test, 🧪 | the Checklist tab renders (panel dump, `diag_vr_menu_tab = 6`); ticks save, reload and clear (unit test). The hand-held panel and its stick hold need the headset |
 | HUD on the arms (D50) | ⬜ | logged (`HUD: split onto the arms`); Monado's null compositor draws no quads |
