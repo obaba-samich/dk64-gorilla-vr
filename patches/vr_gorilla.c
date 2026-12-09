@@ -35,6 +35,10 @@ u8 func_global_asm_8066715C(f32 *arg0);
 // sin and cos of a 0..4095 heading
 f32 func_global_asm_80612794(s16 arg0);
 f32 func_global_asm_80612790(s16 arg0);
+// collisionTestSphere (newer decomp, 70FD0_collision_geometry.c): does a sphere touch a wall (the
+// map's wall triangles, and objects' with testSlots)? The arc it returns is the headings the
+// sphere can still move in; the camera pushes itself out along the arc's middle.
+u8 func_global_asm_80671E00(f32 x, f32 y, f32 z, f32 radius, s16 *arc_min, s16 *arc_max, u8 test_slots, u16 boundary_mode);
 
 s32 vr_current_scene(void);
 extern Maps current_map;
@@ -138,7 +142,7 @@ static f32 vr_game_to_heading(s16 h) {
 //   - a sphere whose bottom dips under the floor below it is touching that floor;
 //   - a sphere that moves sideways into a spot whose floor top sits above its bottom (but not
 //     too far above, or it is an overhang) has run into the side of a step, ledge or box: a wall.
-// Flat walls with nothing on top (room walls) are left to the game's own wall pass for the body.
+// Room walls (flat, nothing on top) come from the game's own wall test: vr_wall_touching.
 
 typedef struct VrSweepCtx {
     Actor *player;
@@ -181,15 +185,55 @@ static f32 vr_surface_slip(u8 surface, s16 tilt) {
     return 0.0f;
 }
 
+// Walls: the game's own wall test (the user: hands went through room walls, so they were never
+// felt or climbed; the floor query only ever saw floors and the sides of steps). Its normal is
+// the middle of the arc the sphere can still move in, flat; with no arc (deep in, a corner) the
+// way we came.
+static s32 vr_walls_on = 1;
+static u32 vr_wall_hits;   // wall contacts, for the logs
+
+static s32 vr_wall_touching(gtl_vec3 p, gtl_vec3 came_from, f32 r, gtl_hit *hit) {
+    s16 amin = 0, amax = 0xFFF, mid;
+    f32 nx, nz, l;
+    if (!vr_walls_on || !func_global_asm_80671E00(p.x, p.y, p.z, r, &amin, &amax, 1, 0)) {
+        return 0;
+    }
+    amin &= 0xFFF;
+    amax &= 0xFFF;
+    if (!(amin == 0 && amax == 0xFFF) && amin != amax) {
+        if (amax >= amin) {
+            mid = (s16)((amin + amax) >> 1);
+        } else {
+            mid = (s16)(((amin + amax + 0x1000) >> 1) & 0xFFF);
+        }
+        nx = func_global_asm_80612794(mid);
+        nz = func_global_asm_80612790(mid);
+    } else {
+        nx = came_from.x - p.x;
+        nz = came_from.z - p.z;
+    }
+    l = vr_sqrt(nx * nx + nz * nz);
+    if (l < 1e-4f) {
+        return 0;
+    }
+    hit->normal.x = nx / l;
+    hit->normal.y = 0.0f;
+    hit->normal.z = nz / l;
+    hit->surface = 0xFE;   // (no floor surface: a wall)
+    hit->slip = 0.0f;
+    vr_wall_hits++;
+    return 1;
+}
+
 // Is a sphere of radius r at p touching geometry? If so, fill the normal.
 static s32 vr_touching(VrSweepCtx *c, gtl_vec3 p, gtl_vec3 came_from, f32 r, gtl_hit *hit) {
     f32 floor;
     f32 top = p.y + r + c->wall_window;
     if (!vr_floor_at(c->player, p.x, p.z, top, &floor)) {
-        return 0;
+        return vr_wall_touching(p, came_from, r, hit);
     }
     if (floor <= p.y - r) {
-        return 0;
+        return vr_wall_touching(p, came_from, r, hit);
     }
     hit->surface = vr_last_surface;
     hit->slip = vr_surface_slip(vr_last_surface, vr_last_tilt);
