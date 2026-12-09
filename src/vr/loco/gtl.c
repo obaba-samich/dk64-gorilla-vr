@@ -56,6 +56,7 @@ void gtl_default_params(gtl_params *p) {
     p->jump_multiplier = 1.1f;
     p->max_jump_speed = 150.0f;
     p->min_launch_speed = 12.0f;
+    p->climb_release_scale = 0.5f;
     p->history_frames = 6;
 
     p->gravity = 150.0f;
@@ -225,6 +226,7 @@ void gtl_reset(gtl_state *s, gtl_vec3 body_world, const gtl_input *in) {
         s->hand[h].normal = v3(0, 1, 0);
         s->hand[h].last_ctrl = in ? in->hand[h] : v3(0, 0, 0);
         s->hand[h].stroking = 0;
+        s->hand[h].held = 0;
     }
     s->initialised = 1;
 }
@@ -248,6 +250,7 @@ void gtl_turn(gtl_state *s, float sn, float cs, const gtl_input *in, int release
             hand->normal = v3(0, 1, 0);
             hand->last_ctrl = in ? in->hand[h] : turn_y(hand->last_ctrl, sn, cs);
             hand->stroking = 0;
+            hand->held = 0;
         } else {
             hand->pos = vadd(s->body, turn_y(vsub(hand->pos, s->body), sn, cs));
             hand->last_ctrl = turn_y(hand->last_ctrl, sn, cs);
@@ -266,6 +269,7 @@ static void place_hand(gtl_state *s, const gtl_params *p, const gtl_world *w, co
     float speed;
 
     hand->was_touching = was;
+    hand->held = in->hand_enabled[h] && in->hand_hold[h];
 
     if (!in->hand_enabled[h]) {
         hand->pos = target;
@@ -340,6 +344,7 @@ void gtl_step(gtl_state *s, const gtl_params *p, const gtl_world *w, const gtl_i
     gtl_vec3 before;
     int pulling = 0;
     int was_holding;
+    int was_climbing = 0;
     int holding;
     int was_grounded = s->grounded;
     int h;
@@ -377,6 +382,7 @@ void gtl_step(gtl_state *s, const gtl_params *p, const gtl_world *w, const gtl_i
             s->hand[h].was_touching = 0;
             s->hand[h].last_ctrl = in->hand[h];
             s->hand[h].stroking = 0;
+            s->hand[h].held = 0;
         }
         return;
     }
@@ -399,6 +405,9 @@ void gtl_step(gtl_state *s, const gtl_params *p, const gtl_world *w, const gtl_i
             gtl_vec3 target = hand_target(w, p, s, in, h);
             gtl_vec3 d;
             was_holding = 1;
+            if (hand->held) {
+                was_climbing = 1;
+            }
             if (!in->hand_hold[h] && !still_stuck(w, p, hand, target)) {
                 /* lifting off: let go now instead of dragging the body towards the hand */
                 continue;
@@ -563,8 +572,15 @@ void gtl_step(gtl_state *s, const gtl_params *p, const gtl_world *w, const gtl_i
     if (was_holding && !holding) {
         gtl_vec3 v = gtl_history_velocity(s, p);
         float speed = vlen(w, v);
+        if (was_climbing) {
+            /* letting go of a climb isn't a throw: the body carries on at half its speed */
+            v = vmul(v, p->climb_release_scale);
+            speed = vlen(w, v);
+        }
         if (speed > p->min_launch_speed) {
-            v = vmul(v, p->jump_multiplier);
+            if (!was_climbing) {
+                v = vmul(v, p->jump_multiplier);
+            }
             v = vclamp_len(w, v, p->max_jump_speed);
             s->velocity = v;
             ev->launched = 1;

@@ -54,6 +54,9 @@ typedef struct gtl_params {
     float jump_multiplier;     /* release speed scale */
     float max_jump_speed;      /* units per second */
     float min_launch_speed;    /* below this, letting go just drops you */
+    float climb_release_scale; /* letting go of a climb (the last hand a grip held, hand_hold)
+                                  carries on at this times the body's speed instead of a throw
+                                  (a Gorilla Tag Climbing script: velocity = hand velocity x 0.5) */
     int history_frames;        /* frames averaged for the launch velocity, 1..GTL_HISTORY_MAX */
 
     float gravity;             /* units/s^2, positive number, applied along -y */
@@ -129,6 +132,7 @@ typedef struct gtl_hand {
     gtl_vec3 last_ctrl;        /* controller last step (play space), for swimming */
     int stroking;              /* a swim stroke is going on */
     gtl_vec3 stroke_sum;       /* its direction so far (MonkeSwim's smoothed direction) */
+    int held;                  /* a grip held it (hand_hold) this step */
 } gtl_hand;
 
 typedef struct gtl_state {
