@@ -565,6 +565,9 @@ static s32 vr_body_mode;
 static s32 vr_scripted;            // the game runs the Kong itself this frame (vr_state_scripted)
 static s32 vr_body_mode_logged = -1;
 static s32 vr_hang_frames;         // frames off the ground with no vertical speed and no hand held
+static f32 vr_pre_pos[3];          // the Kong before this frame's game update (vr_undo_game_grab)
+static s32 vr_pre_state = -1;
+static s32 vr_grab_undone;         // game grabs undone (logged now and then)
 static s32 vr_air_frames;          // frames off the ground with no hand on anything
 static f32 vr_last_head[3];        // last frame's tracked head, to spot recentres
 static s32 vr_surface_swim;        // swimming at the surface: paddle flat
@@ -1790,6 +1793,37 @@ static void vr_update_pov(Actor *player) {
     vr_pov_was = want;
 }
 
+// Remember a climbable the game latched onto at x, y, z (a trunk, a ladder, a ledge): the grips
+// can hold there from now on.
+static void vr_remember_climb(f32 x, f32 y, f32 z) {
+    // remember where it latched: a trunk (or ladder, ledge) the grips can hold from now on
+    s32 k, known = 0;
+    {
+        // one in the game's own list of climbables needs no trunk: the list knows where
+        // it ends (a trunk has no top, so the grips held on over the tree into the sky)
+        s32 ncl = 0;
+        f32 reach = 16.0f;
+        if (vr_climbable_dist(x, y + 20.0f, z, &ncl, &reach) < reach + 10.0f) {
+            known = 1;
+        }
+    }
+    for (k = 0; k < vr_tree_count; k++) {
+        f32 dx = vr_trees[k][0] - x, dz = vr_trees[k][2] - z;
+        if (dx * dx + dz * dz < 15.0f * 15.0f) {
+            known = 1;
+            if (y < vr_trees[k][1]) {
+                vr_trees[k][1] = y;
+            }
+        }
+    }
+    if (!known && vr_tree_count < VR_MAX_TREES) {
+        vr_trees[vr_tree_count][0] = x;
+        vr_trees[vr_tree_count][1] = y;
+        vr_trees[vr_tree_count][2] = z;
+        vr_tree_count++;
+    }
+}
+
 void vr_gorilla_pre_frame(void) {
     Actor *player;
     gtl_input in;
@@ -1812,6 +1846,13 @@ void vr_gorilla_pre_frame(void) {
     }
     recomp_vr_get_hands(&vr_hands);
     player = character_change_array[0].playerPointer;
+    vr_pre_state = -1;
+    if (player != NULL) {
+        vr_pre_pos[0] = player->x_position;
+        vr_pre_pos[1] = player->y_position;
+        vr_pre_pos[2] = player->z_position;
+        vr_pre_state = player->control_state;
+    }
     if (current_map != vr_seen_map) {
         // A new map (or the same one loaded again after a bonus game): barrels remembered from
         // before are other actors now, or none. This runs on frames the arms don't (a bonus
@@ -2064,6 +2105,23 @@ void vr_gorilla_pre_frame(void) {
             s32 n = 0;
             f32 d = vr_climbable_dist_at(player->x_position, player->y_position + 20.0f, player->z_position, &n, &reach, at);
             vr_diag_climb_placed = 1;
+            if (vr_tree_count > 0) {
+                // a tree trunk the game latched onto (a real tree, not a rope): climb that
+                s32 k, bk = 0;
+                f32 bd = 1e18f;
+                for (k = 0; k < vr_tree_count; k++) {
+                    f32 dx = vr_trees[k][0] - player->x_position, dz = vr_trees[k][2] - player->z_position;
+                    if (dx * dx + dz * dz < bd) {
+                        bd = dx * dx + dz * dz;
+                        bk = k;
+                    }
+                }
+                at[0] = vr_trees[bk][0];
+                at[1] = vr_trees[bk][1] + 20.0f;
+                at[2] = vr_trees[bk][2];
+                d = vr_sqrt(bd);
+                recomp_printf("[vr-loco] diag climb: a known trunk at %.0f %.0f %.0f\n", at[0], at[1] - 20.0f, at[2]);
+            }
             if (d < 1e8f) {
                 f32 fx = vr_sin(vr_yaw + vr_hands.head_yaw), fz = vr_cos(vr_yaw + vr_hands.head_yaw);
                 player->x_position = at[0] - fx * 9.0f;
@@ -2080,32 +2138,7 @@ void vr_gorilla_pre_frame(void) {
         }
         vr_diag_wall(player, st);
         if ((st == 13 || (st == 66 && vr_barrel_cooldown == 0) || st == 93 || st == 94) && vr_tree_cooldown == 0 && vr_extra_frames == 0) {
-            // remember where it latched: a trunk (or ladder, ledge) the grips can hold from now on
-            s32 k, known = 0;
-            {
-                // one in the game's own list of climbables needs no trunk: the list knows where
-                // it ends (a trunk has no top, so the grips held on over the tree into the sky)
-                s32 ncl = 0;
-                f32 reach = 16.0f;
-                if (vr_climbable_dist(player->x_position, player->y_position + 20.0f, player->z_position, &ncl, &reach) < reach + 10.0f) {
-                    known = 1;
-                }
-            }
-            for (k = 0; k < vr_tree_count; k++) {
-                f32 dx = vr_trees[k][0] - player->x_position, dz = vr_trees[k][2] - player->z_position;
-                if (dx * dx + dz * dz < 15.0f * 15.0f) {
-                    known = 1;
-                    if (player->y_position < vr_trees[k][1]) {
-                        vr_trees[k][1] = player->y_position;
-                    }
-                }
-            }
-            if (!known && vr_tree_count < VR_MAX_TREES) {
-                vr_trees[vr_tree_count][0] = player->x_position;
-                vr_trees[vr_tree_count][1] = player->y_position;
-                vr_trees[vr_tree_count][2] = player->z_position;
-                vr_tree_count++;
-            }
+            vr_remember_climb(player->x_position, player->y_position, player->z_position);
             vr_press(GST_N64_Z, 3);
             vr_tree_cooldown = 15;
             recomp_printf("[vr-loco] let go of the climb (state %d): the grips hold now (%d known here)\n", st, vr_tree_count);
@@ -2389,6 +2422,36 @@ void vr_gorilla_pre_frame(void) {
     }
 }
 
+// The game's own climbing grabs (D54). In arm locomotion the hands climb, as in Gorilla Tag; the
+// game latching onto a tree or ladder (13, 94), the top of a climb (93) or a hang (66) moved the
+// Kong's body onto the thing (the user: "it puts the actual gorilla body on there") and the old
+// fix, a Z press to let go a frame later, fought the game in a loop (the climb test sat in
+// 93 -> 95 -> 12 -> 96 -> 93 and never climbed). Right after the game's update the grab is undone
+// instead: the Kong goes back to where it was, in plain movement (12, as after a Kong swap), and
+// the spot is remembered so the grips can hold it.
+static s32 vr_game_grab_state(s32 st) {
+    return st == 13 || st == 66 || st == 93 || st == 94;
+}
+
+static void vr_undo_game_grab(Actor *player) {
+    s32 st = player->control_state;
+    if (!vr_active || vr_body_mode != VR_BODY_ARMS || vr_scripted || vr_pre_state < 0 || !vr_game_grab_state(st)
+        || vr_game_grab_state(vr_pre_state) || vr_extra_frames != 0 || (st == 66 && vr_barrel_cooldown != 0)) {
+        return;
+    }
+    vr_remember_climb(player->x_position, player->y_position, player->z_position);
+    if ((vr_grab_undone++ % 30) == 0 || vr_hands.diag_climb != 0) {
+        recomp_printf("[vr-loco] undid the game's grab (state %d -> 12, moved %.0f units): the grips hold here now (%d known, %d undone)\n", st,
+            vr_sqrt((player->x_position - vr_pre_pos[0]) * (player->x_position - vr_pre_pos[0]) + (player->z_position - vr_pre_pos[2]) * (player->z_position - vr_pre_pos[2])),
+            vr_tree_count, vr_grab_undone);
+    }
+    player->x_position = vr_pre_pos[0];
+    player->y_position = vr_pre_pos[1];
+    player->z_position = vr_pre_pos[2];
+    player->control_state = 12;
+    player->control_state_progress = 0;
+}
+
 void vr_gorilla_post_frame(void) {
     Actor *player;
     s32 h;
@@ -2412,6 +2475,9 @@ void vr_gorilla_post_frame(void) {
             recomp_printf("[vr-loco] the game moved the player without its movement step (state %d): hands applied after\n", pl->control_state);
         }
         vr_drive = 0;
+    }
+    if (character_change_array != NULL && character_change_array[0].playerPointer != NULL) {
+        vr_undo_game_grab(character_change_array[0].playerPointer);
     }
     if (!vr_active && vr_pov && character_change_array != NULL && character_change_array[0].playerPointer != NULL) {
         // a cutscene through the Kong's eyes: the eye point over the feet, sized as in play
@@ -3345,4 +3411,45 @@ void vr_hud_keep(s32 in_play) {
             *(u16 *)(ps + 0x2E2) |= 1;   // hidden or hiding: shown again (the game's own request)
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The game's grabs. Every change of player action goes through setAction's queue (the decomp's
+// playerStateQueueCallback, 0x806EB0C0): a ledge hang (0xA), a vine or rope (0xB, 0xC), a tree or
+// ladder. Those snap the Kong's body onto the thing (D54: "it puts the actual gorilla body on
+// there"), so while the arms move the body, the grabs that only the hands should do are dropped.
+extern s32 D_global_asm_807FD6F0[];
+static s32 vr_action_log_budget = 400;
+
+static s32 vr_action_blocked(s16 action) {
+    if (!vr_active || vr_body_mode != VR_BODY_ARMS || vr_scripted) {
+        return 0;
+    }
+    return action == 0xA;   // ledge hang: the hands pull you over the edge instead
+}
+
+// @recomp: drops the grabs above in arm locomotion; diag_climb logs each action.
+RECOMP_PATCH u8 setAction(s16 actionIndex, Actor *actor, u8 playerIndex) {
+    s32 blocked = (playerIndex == 0) && vr_action_blocked(actionIndex);
+    if (playerIndex == 0 && vr_hands.diag_climb != 0 && vr_action_log_budget > 0) {
+        vr_action_log_budget--;
+        recomp_printf("[vr-loco] action 0x%X queued (state %d)%s\n", actionIndex,
+            character_change_array[0].playerPointer != NULL ? character_change_array[0].playerPointer->control_state : -1,
+            blocked ? ", dropped" : "");
+    }
+    if (blocked) {
+        return FALSE;
+    }
+    if (character_change_array[playerIndex].action_initiated < actionIndex) {
+        character_change_array[playerIndex].action_initiated = actionIndex;
+        character_change_array[playerIndex].unk2A0 = actor;
+        character_change_array[playerIndex].unk2A8 = D_global_asm_807FD6F0[0];
+        character_change_array[playerIndex].unk2AC = D_global_asm_807FD6F0[1];
+        character_change_array[playerIndex].unk2B0 = D_global_asm_807FD6F0[2];
+        if (actor) {
+            character_change_array[playerIndex].unk2A4 = actor->unk54;
+        }
+        return TRUE;
+    }
+    return FALSE;
 }
