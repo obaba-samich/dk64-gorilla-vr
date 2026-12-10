@@ -482,7 +482,7 @@ void gtl_step(gtl_state *s, const gtl_params *p, const gtl_world *w, const gtl_i
                     float al = vlen(w, arm);
                     if (al > GTL_EPS) {
                         float e = vdot(u, arm) / (u_len * al);
-                        float ke = fclampf((e - 0.3f) / 0.4f, 0.0f, 1.0f);
+                        float ke = fclampf((e - 0.6f) / 0.3f, 0.0f, 1.0f);   /* clearly straightening only: a pull sweeping out isn't a reach */
                         k = (ke > k) ? ke : k;
                     }
                 }
