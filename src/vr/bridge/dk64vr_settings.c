@@ -81,7 +81,7 @@ static const sfvr_setting_key port_keys[] = {
 	{ "wrist_hud", SFVR_SETTING_BOOL, 1.0, 0.0, 1.0, NULL },
 	{ "wrist_hud_size", SFVR_SETTING_FLOAT, 0.16, 0.08, 0.4, NULL },
 	// Testing tab: the place picked for "Warp there" (an index into src/vr/menu/dk64vr_warps.h).
-	{ "test_warp", SFVR_SETTING_INT, 0.0, 0.0, 68.0, NULL },
+	{ "test_warp", SFVR_SETTING_INT, 0.0, 0.0, 69.0, NULL },
 	// Diagnostic: synthetic hands that row along the floor and push off, for this many seconds of
 	// stereo play. 0 = off.
 	{ "diag_gorilla", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
