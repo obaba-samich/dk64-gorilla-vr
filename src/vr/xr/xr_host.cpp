@@ -775,7 +775,7 @@ public:
             }
         }
 
-        if (setting("level_pitch") != 0.0) {
+        if ((setting("level_pitch") != 0.0) && !cutsceneKeepsPitch()) {
             gameView = levelView(gameView);
         }
 
@@ -2320,7 +2320,7 @@ private:
         // hysteresis (lesson 71): in after 3 frames of cutscene, out after 8 without.
         updateSteepShot(state, published);
         const bool cinemaWant = stereoLatched && published
-            && (((state.scene == DK64VR_SCENE_CUTSCENE) && ((int(setting("cutscenes")) == 0) || steepShot)) || mainMenuCinema(state));
+            && (((state.scene == DK64VR_SCENE_CUTSCENE) && (int(setting("cutscenes")) == 0)) || mainMenuCinema(state));
         if (cinemaWant != cinemaActive) {
             if ((++cinemaLatchCount >= (cinemaWant ? 3u : 8u)) && gameFramesHeld(cinemaLatchCount, cinemaLatchFrame, state, published)) {
                 cinemaActive = cinemaWant;
@@ -2336,29 +2336,32 @@ private:
         }
     }
 
-    // Immersive cutscenes stand you at the game camera with its pitch levelled (level_pitch), which
-    // is right for level shots but aims steep ones at the horizon instead of their subject (the
-    // user: the new-save intro's camera angles were off). A shot tilted more than 28 degrees
-    // plays on the 3D cinema screen, framed as the game framed it, until the camera is back under
-    // 18 degrees (steep_shots_cinema), and for at least 3 s: a shot panning across the threshold
-    // would otherwise flick between the two (the intro test: one lasted 0.8 s).
+    // Immersive cutscenes stand you at the game camera. Levelling its pitch (level_pitch) aimed
+    // steep shots at the horizon instead of their subject (round 3: the new-save intro's angles
+    // were off), and D53 put those shots on the flat cinema, which cut between 2D and 3D mid-scene
+    // (round 4: "if it supports 3D, do 3D"). So a cutscene keeps the camera's tilt (cutscene_pitch):
+    // every shot stays in 3D, framed as the game framed it. The tilt is logged when a shot starts
+    // steep, for the tests.
     void updateSteepShot(const dk64vr_game_state &state, bool published) {
         bool steep = false;
         float pitchDeg = 0.0f;
-        if (published && (state.scene == DK64VR_SCENE_CUTSCENE) && (int(setting("cutscenes")) == 1)
-            && (setting("steep_shots_cinema") != 0.0) && (setting("level_pitch") != 0.0)) {
+        if (published && (state.scene == DK64VR_SCENE_CUTSCENE) && (int(setting("cutscenes")) == 1)) {
             const float dx = state.cam_at[0] - state.cam_eye[0], dy = state.cam_at[1] - state.cam_eye[1], dz = state.cam_at[2] - state.cam_eye[2];
             pitchDeg = std::atan2(dy, std::sqrt(dx * dx + dz * dz)) * 180.0f / 3.1415926f;
             steep = steepShot ? (std::fabs(pitchDeg) > 18.0f) : (std::fabs(pitchDeg) > 28.0f);
-            if (steepShot && !steep && (displayS - steepShotSinceS < 3.0)) {
-                steep = true;
-            }
         }
         if (steep != steepShot) {
             steepShot = steep;
             steepShotSinceS = displayS;
-            dk64vr_logf("cutscene: %s (camera pitch %.0f degrees)", steep ? "a steep shot, on the cinema" : "a level shot, immersive", pitchDeg);
+            dk64vr_logf("cutscene: %s (camera pitch %.0f degrees, %s)", steep ? "a steep shot" : "a level shot", pitchDeg,
+                (setting("cutscene_pitch") != 0.0) ? "tilted, 3D" : "levelled, 3D");
         }
+    }
+
+    // Immersive cutscene with the camera's tilt kept (cutscene_pitch): no levelling.
+    bool cutsceneKeepsPitch() const {
+        return (setting("cutscene_pitch") != 0.0) && (int(setting("cutscenes")) == 1) && !cinemaActive
+            && (gameState().scene == DK64VR_SCENE_CUTSCENE);
     }
 
     // A latch (count in headset frames, just incremented) has also seen its change on a second
@@ -4997,7 +5000,7 @@ private:
     Pose cinemaScreen;
     Pose cinemaHudPose;
     bool pauseOverlay = false;    // the pause menu floating over the held world
-    bool steepShot = false;       // an immersive cutscene's shot too steep to level: on the cinema
+    bool steepShot = false;       // an immersive cutscene's shot looks steeply up or down (logged)
     double steepShotSinceS = 0.0;
     Pose pauseHudPose;
     float pauseHudWidth = 1.0f;

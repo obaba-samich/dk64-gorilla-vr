@@ -164,7 +164,7 @@ static const sfvr_setting_key port_keys[] = {
 	{ "pause_overlay", SFVR_SETTING_BOOL, 1.0, 0.0, 1.0, NULL },
 	// Immersive cutscenes: a shot looking steeply up or down (over 28 degrees) plays on the cinema
 	// screen, since levelling it (level_pitch) would aim you away from its subject.
-	{ "steep_shots_cinema", SFVR_SETTING_BOOL, 1.0, 0.0, 1.0, NULL },
+	{ "cutscene_pitch", SFVR_SETTING_BOOL, 1.0, 0.0, 1.0, NULL },
 	// Stereo depth of the cinema: on-screen separation of a point at infinity as a fraction of
 	// the eye distance. The scene sits behind the screen plane (lesson 82). 0 = flat.
 	{ "cinema_depth", SFVR_SETTING_FLOAT, 0.6, 0.0, 1.0, NULL },
