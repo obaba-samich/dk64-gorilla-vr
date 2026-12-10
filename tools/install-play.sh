@@ -8,11 +8,18 @@ mkdir -p "$HOME/.local/bin"
 ln -sfn "$repo/tools/play.sh" "$HOME/.local/bin/dk64vr"
 echo "installed: $HOME/.local/bin/dk64vr -> $repo/tools/play.sh"
 
-apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-mkdir -p "$apps"
+# The desktop menu's folder, plus the WiVRn flatpak's own data folder: inside the flatpak
+# XDG_DATA_HOME is ~/.var/app/io.github.wivrn.wivrn/data, so that's the only user folder its
+# server scans for X-WiVRn-VR apps (it starts them on the host with flatpak-spawn).
+dirs=("${XDG_DATA_HOME:-$HOME/.local/share}/applications")
+if flatpak info io.github.wivrn.wivrn >/dev/null 2>&1; then
+    dirs+=("$HOME/.var/app/io.github.wivrn.wivrn/data/applications")
+fi
 icon="$repo/icons/app.png"
 [[ -f "$icon" ]] || icon=applications-games
-cat > "$apps/dk64-gorilla-vr.desktop" <<DESKTOP
+for apps in "${dirs[@]}"; do
+    mkdir -p "$apps"
+    cat > "$apps/dk64-gorilla-vr.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Start DK64
@@ -22,7 +29,8 @@ Icon=$icon
 Terminal=false
 Categories=Game;X-WiVRn-VR;
 DESKTOP
-echo "installed: $apps/dk64-gorilla-vr.desktop (\"Start DK64\" in WiVRn's headset lobby)"
+    echo "installed: $apps/dk64-gorilla-vr.desktop (\"Start DK64\" in WiVRn's headset lobby)"
+done
 
 case ":$PATH:" in
     *":$HOME/.local/bin:"*) echo "run it with: dk64vr" ;;
