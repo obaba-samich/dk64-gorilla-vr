@@ -692,3 +692,33 @@ and headless runs before and after:
   (arm_scale) and the drawn forearm runs from the box elbow. They now lie on the drawn forearm,
   worked out as the game draws it, on the face towards the eyes: within 0.1-0.6 cm of the shown
   hand while swinging (was 5-8 cm at rest, about 20 cm moving).
+
+### D55. The player state numbers, corrected
+Regression runs after D54 found the grips holding in mid-air in DK's Treehouse and climbing
+395 units up through its roof. The cause was older than D54: this fork read player state 13 as
+"a ladder or tree", 93 as "the top of a climb" and 94 as "sliding down a ladder". The DK64
+randomizer's movement bitfield (one bit per state, `common_structs.h`) names them all and lines
+up with every state seen headless (12 idle, 30 falling, 43 rolling, 66 Tag Barrel, 71-77
+carrying, 78/79 swimming, 87/88 vine); the newer decomp's own handler names are off by its
+guesses ("ClimbTree" is idle, "ClimbLadder" walking: its walk/run selector returns 0xD for the
+walking tiers). So:
+- 13 is walking and 93-98 the gun. Walking and the gun used to put the arms in climb mode
+  (hands not driving the body), the old let-go pressed Z whenever the Kong walked, gestures were
+  off with the gun out, and D54's grab undo sent every fresh walk back a few units and kept the
+  spot as a "trunk" the grips held on to with no top (the sky climb).
+- The game's real holds: 89/90 a tree or pole (entered by action 0xB, which proxPathAttach
+  queues on reaching a climbable of path type 1), 91/92 a ledge (0xA), 87/88 a vine (0xC). The
+  tree climb was in the "scripted" list, so the game ran it with the arms off and the Kong's body
+  on the trunk: the user's "it puts the actual gorilla body on there".
+- Now setAction drops 0xB as well as 0xA in arm locomotion (not in a barrel or a scripted
+  state), and the grips climb the same climbables from the game's list, which knows where each
+  ends. Headless: DK Isles' palm, hand over hand +145 units, stopping at its top; the game asks
+  for the tree every frame by it and is refused. The trunk memory is gone. A stray 89 or 91 is
+  still undone the D54 way. Vines keep the game's swing; 99 (the rocketbarrel) no longer gets
+  the vine's let-go A press.
+- `diag_wall` also faces the wall by the body's heading: post_frame rebuilds the Kong's rotation
+  from it, so setting the rotation alone left the Kong facing where it had (30-150 degrees off),
+  and the Treehouse rounds never reached the wall. The DK Isles wall stands by the Training
+  Grounds hole: putting the Kong back there mid-run sometimes drops it into Training Grounds
+  (two of three runs), so wall runs use the Treehouse (`diag_warp_tour = 4`, `diag_warp_first = 2`,
+  `diag_warp_stops = 1`, `diag_wall = 150`, 250 s).
