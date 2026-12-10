@@ -26,7 +26,10 @@
 
 namespace dk64vr {
 
-enum class CameraSmoothing { Off = 0, Low = 1, Medium = 2, High = 3 };
+// Cutscene: immersive cutscenes (not a setting): the game's shots swing fast on their own (0.45 s
+// after a cut, about 27 degrees in three game frames), which in the headset is a snap, so the
+// follower eases over 0.25 s; real cuts still jump (the cut limits, and "too far behind").
+enum class CameraSmoothing { Off = 0, Low = 1, Medium = 2, High = 3, Cutscene = 4 };
 const char *cameraSmoothingName(CameraSmoothing level);
 // The follower's smoothing time for a level (0: none).
 float cameraFollowTime(CameraSmoothing level);

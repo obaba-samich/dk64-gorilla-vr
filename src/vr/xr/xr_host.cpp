@@ -2742,6 +2742,11 @@ private:
         if (state.scene == DK64VR_SCENE_FIRST_PERSON) {
             return CameraSmoothing::Off;
         }
+        // Immersive cutscenes (round 5: "when a new camera angle comes about half a second later
+        // it snaps slightly over to a new spot"): the shot's own quick swing, eased.
+        if ((state.scene == DK64VR_SCENE_CUTSCENE) && (int(setting("camera_smoothing")) != 0)) {
+            return CameraSmoothing::Cutscene;
+        }
 
         return CameraSmoothing(std::clamp(int(setting("camera_smoothing")), 0, 3));
     }

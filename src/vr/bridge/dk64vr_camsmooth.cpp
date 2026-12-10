@@ -20,9 +20,9 @@ float length3(const Vec3 &v) {
 }
 
 const char *cameraSmoothingName(CameraSmoothing level) {
-    static const char *names[] = { "off", "low", "medium", "high" };
+    static const char *names[] = { "off", "low", "medium", "high", "cutscene" };
     const int i = int(level);
-    return ((i >= 0) && (i < 4)) ? names[i] : "?";
+    return ((i >= 0) && (i < 5)) ? names[i] : "?";
 }
 
 float cameraFollowTime(CameraSmoothing level) {
@@ -31,6 +31,8 @@ float cameraFollowTime(CameraSmoothing level) {
         return 0.06f;
     case CameraSmoothing::High:
         return 0.12f;
+    case CameraSmoothing::Cutscene:
+        return 0.25f;
     default:
         return 0.0f;
     }
