@@ -50,7 +50,21 @@ disown
 
 echo
 echo "[play] Put the headset on, open WiVRn there and connect to this PC."
-read -r -p "[play] Press Enter to start the game (Ctrl+C closes everything)... " _
+echo "[play] Then press \"Start DK64\" in the headset's app list (it shows while no VR game runs),"
+echo -n "[play] or press Enter here to start the game (Ctrl+C closes everything)... "
+# wait for Enter, or for the game to be started from the headset (tools/headset-start.sh)
+while :; do
+    read -r -t 1 _
+    rc=$?
+    if pgrep -x DK64Recompiled >/dev/null; then
+        echo
+        echo "[play] the game was started from the headset (log: run/logs/last-run.log)."
+        while pgrep -x DK64Recompiled >/dev/null; do sleep 1; done
+        echo "[play] the game closed."
+        exit 0
+    fi
+    (( rc > 128 )) || break   # Enter (or no terminal): start it from here
+done
 
 # point the game at WiVRn's runtime directly, so it doesn't depend on the active-runtime file
 json="$(flatpak info --show-location "$wivrn" 2>/dev/null)/files/share/openxr/1/openxr_wivrn.json"
