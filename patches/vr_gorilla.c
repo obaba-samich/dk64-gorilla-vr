@@ -2123,8 +2123,9 @@ void vr_gorilla_pre_frame(void) {
                 player->y_position - vr_climb_diag_y, st, vr_grip_climbing);
         }
         vr_diag_wall(player, st);
-        // Vines: the game swings you while a grip holds on; open both hands and it flings you (A)
-        if ((st == 87 || st == 88 || st == 99) && vr_extra_frames == 0) {
+        // Vines: the game swings you while a grip holds on; open both hands and it flings you (A).
+        // (Not 99: that's Diddy's rocketbarrel, where an A press on opening the hands did nothing wanted.)
+        if ((st == 87 || st == 88) && vr_extra_frames == 0) {
             s32 holding = vr_hands.grip[0] > 0.6f || vr_hands.grip[1] > 0.6f;
             if (holding) {
                 vr_vine_held = 1;
@@ -2158,7 +2159,7 @@ void vr_gorilla_pre_frame(void) {
         }
         u8 st = player->control_state;
         if (st == 87 || st == 88 || st == 99) {
-            near = 0;   // a vine: the game swings you (see above)
+            near = 0;   // a vine (the game swings you, see above) or the rocketbarrel (it flies you)
         }
         s32 on[2] = { 0, 0 };   // this hand's grip is on a climbable
         vr_grip_on_last = 0;
