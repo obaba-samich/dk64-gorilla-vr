@@ -174,6 +174,8 @@ static const ChecklistItem kChecklist[] = {
     { "s16-5", "Cutscenes: tap the left stick, the scene goes flat; tap again, 3D. Restart the game: that scene remembers", "This round (D56)" },
     { "s16-6", "Main menu: you stand in the jungle with the barrels in front of you (tap the left stick for the big screen)", "This round (D56)" },
     { "s16-7", "Cutscenes: no small snap half a second after the camera changes to a new shot", "This round (D56)" },
+    { "s16-8", "Pause: turn your head and lean, the world stays 3D around the menu (it doesn't move, you do)", "This round (D57)" },
+    { "s16-9", "PC: dk64vr's WiVRn window has Start DK64 bottom right; with the headset connected it starts the game", "This round (D57)" },
 };
 
 constexpr int kChecklistCount = int(sizeof(kChecklist) / sizeof(kChecklist[0]));
