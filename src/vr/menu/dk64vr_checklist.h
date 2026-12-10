@@ -163,6 +163,9 @@ static const ChecklistItem kChecklist[] = {
     { "s15-9", "Swim: doggy paddle (hands paddling one after the other) also moves you forward", "This round (D54)" },
     { "s15-10", "Swim: hands still: you float, no sinking; small wiggles barely move you", "This round (D54)" },
     { "s15-11", "Swim: Swim strength at 1.17 (default) feels right? Note faster or slower", "This round (D54)" },
+    { "s15-12", "Trees: climb to the very top: you stop at the treetop, never higher into the air", "This round (D55)" },
+    { "s15-13", "Gun out (right stick flick): you still row with your arms and the gun gestures fire", "This round (D55)" },
+    { "s15-14", "Walk with the left stick if you use it: the Kong walks smoothly, never jumps back a step", "This round (D55)" },
 };
 
 constexpr int kChecklistCount = int(sizeof(kChecklist) / sizeof(kChecklist[0]));
