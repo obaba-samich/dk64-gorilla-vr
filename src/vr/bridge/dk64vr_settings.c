@@ -107,6 +107,7 @@ static const sfvr_setting_key port_keys[] = {
 	{ "diag_vine", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
 	// diag_view_tap: the 2D / 3D tap this many seconds into each cutscene (once each)
 	{ "diag_view_tap", SFVR_SETTING_FLOAT, 0.0, 0.0, 60.0, NULL },
+	{ "diag_menu_eyes", SFVR_SETTING_BOOL, 0.0, 0.0, 1.0, NULL },
 	{ "diag_vine_grip", SFVR_SETTING_FLOAT, 0.0, 0.0, 10.0, NULL },
 	{ "diag_late", SFVR_SETTING_BOOL, 0.0, 0.0, 1.0, NULL },
 	{ "diag_swing", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },

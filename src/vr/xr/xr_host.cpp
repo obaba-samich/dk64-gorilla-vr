@@ -2451,6 +2451,7 @@ private:
 
         updateFreeze(state, published);
         updatePauseOverlay(state);
+        updateMenuHud(state, published);
         if (frozen) {
             return;  // the cinema stays as it was until the world is live again
         }
@@ -2459,7 +2460,7 @@ private:
         // hysteresis (lesson 71): in after 3 frames of cutscene, out after 8 without.
         updateSteepShot(state, published);
         const bool cinemaWant = stereoLatched && published
-            && (((state.scene == DK64VR_SCENE_CUTSCENE) && (cutsceneMode(state) == 0)) || mainMenuCinema(state));
+            && (((state.scene == DK64VR_SCENE_CUTSCENE) && (cutsceneMode(state) == 0)) || (mainMenuCinema(state) && !mainMenuImmersive(state)));
         if (cinemaWant != cinemaActive) {
             if ((++cinemaLatchCount >= (cinemaWant ? 3u : 8u)) && gameFramesHeld(cinemaLatchCount, cinemaLatchFrame, state, published)) {
                 cinemaActive = cinemaWant;
@@ -2560,7 +2561,28 @@ private:
         std::filesystem::rename(path + ".tmp", path, ec);
     }
 
+    // The main menu (round 5: "some animations I KNOW can be 3D aren't"): you stand in its
+    // jungle, the game camera's, as in a cutscene, its barrels and text (2D sprites) in front of
+    // you; the same left stick tap puts it on the 3D cinema screen instead, remembered (the
+    // main menu's own entry in cutscene-views.txt, cutscene 65535).
+    static int32_t mainMenuViewId(const dk64vr_game_state &state) {
+        return int32_t((uint32_t(state.scene_id) & 0xFFFF0000u) | 0xFFFFu);
+    }
+
+    bool mainMenuImmersive(const dk64vr_game_state &state) const {
+        const auto it = cutsceneViews.find(mainMenuViewId(state));
+        return (it == cutsceneViews.end()) ? true : (it->second == 1);
+    }
+
     void toggleCutsceneView(const dk64vr_game_state &state) {
+        if ((state.scene != DK64VR_SCENE_CUTSCENE) && mainMenuCinema(state)) {
+            const bool immersive = !mainMenuImmersive(state);
+            cutsceneViews[mainMenuViewId(state)] = immersive ? 1 : 0;
+            saveCutsceneViews();
+            sfvr_haptic_event(&input.haptics, SFVR_HAND_BOTH, SFVR_HAPTIC_UI_CLICK);
+            dk64vr_logf("main menu: now %s (left stick tap), remembered", immersive ? "3D around you" : "on the 3D screen");
+            return;
+        }
         const int now = cutsceneMode(state);
         const int next = (now == 2) ? 1 : 2;
         cutsceneViews[state.scene_id] = next;
@@ -2590,6 +2612,24 @@ private:
     // frame stays in stereo mode with no eye images taken (they would be black).
     bool pauseOverlayWanted(const dk64vr_game_state &state) const {
         return (setting("pause_overlay") != 0.0) && (state.frame != 0) && (state.scene == DK64VR_SCENE_PAUSE);
+    }
+
+    // The main menu around you (mainMenuImmersive): its barrels and text, the HUD layer, stay
+    // where they appeared, level in front of the eyes at the flat panel's distance and size
+    // (head-locked text is hard to read in VR), as the pause menu does.
+    void updateMenuHud(const dk64vr_game_state &state, bool published) {
+        const bool on = stereoLatched && published && mainMenuCinema(state) && mainMenuImmersive(state) && !cinemaActive;
+        if (on && !menuHudOn) {
+            Pose head;
+            head.q = quatMul(origin.q, headInOriginQ);
+            head.p = { 0.5f * (eyeSubmitPose[0].p.x + eyeSubmitPose[1].p.x), 0.5f * (eyeSubmitPose[0].p.y + eyeSubmitPose[1].p.y) - headFloorLift,
+                0.5f * (eyeSubmitPose[0].p.z + eyeSubmitPose[1].p.z) };
+            const float distance = std::max(0.4f, float(setting("panel_distance")));
+            menuHudPose = noRollPose(head.q, head.p, distance);
+            menuHudWidth = std::max(0.3f, float(setting("panel_width")));
+            dk64vr_logf("main menu: around you, its barrels %.2f m ahead, %.2f m wide", distance, menuHudWidth);
+        }
+        menuHudOn = on;
     }
 
     // Where the pause menu floats: in front of the eyes as the pause began, level, at the
@@ -3558,11 +3598,19 @@ private:
             if (lclick && !viewTapHeld) {
                 viewTapStartS = displayS;
             }
-            else if (!lclick && viewTapHeld && (displayS - viewTapStartS < 0.4) && (scene == DK64VR_SCENE_CUTSCENE)) {
+            else if (!lclick && viewTapHeld && (displayS - viewTapStartS < 0.4)
+                && ((scene == DK64VR_SCENE_CUTSCENE) || mainMenuCinema(gameState()))) {
                 toggleCutsceneView(gameState());
             }
             viewTapHeld = lclick;
             // diagnostics (diag_view_tap): the tap, this many seconds into each cutscene, once each
+            // (diag_menu_eyes: the eyes once the main menu has been up in stereo 3 s)
+            if ((setting("diag_menu_eyes") != 0.0) && !diagMenuEyesDone && stereoLatched && mainMenuCinema(gameState())
+                && (gameState().scene == DK64VR_SCENE_MENU) && (displayS - sceneChangedS > 3.0)) {
+                diagMenuEyesDone = true;
+                menuEyeDump = true;
+                dk64vr_logf("main menu: dumping the eyes (%s)", cinemaActive ? "cinema" : "around you");
+            }
             if ((setting("diag_view_tap") > 0.0) && (scene == DK64VR_SCENE_CUTSCENE)) {
                 const dk64vr_game_state st = gameState();
                 if ((displayS - sceneChangedS >= setting("diag_view_tap")) && (diagViewTapped.count(st.scene_id) == 0)) {
@@ -4646,6 +4694,10 @@ private:
             quad.pose = toXr(pauseHudPose);
             quad.size = { pauseHudWidth, pauseHudWidth * 0.75f };
         }
+        if (menuHudOn) {
+            quad.pose = toXr(menuHudPose);
+            quad.size = { menuHudWidth, menuHudWidth * 0.75f };
+        }
 
         return quad;
     }
@@ -5073,6 +5125,10 @@ private:
     double viewTapStartS = 0.0;            // the left stick went down (a tap flips 2D / 3D)
     bool viewTapHeld = false;
     std::map<int32_t, int> diagViewTapped;  // diag_view_tap: cutscenes tapped already
+    bool diagMenuEyesDone = false;
+    bool menuHudOn = false;                // the main menu around you: its HUD layer world-locked
+    Pose menuHudPose;
+    float menuHudWidth = 2.0f;
     bool installed = false;
     bool haveRefreshRate = false;
     bool haveFrameProfile = false;
