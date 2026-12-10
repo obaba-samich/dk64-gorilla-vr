@@ -69,10 +69,17 @@ dumps and logs) · ⬜ not checked yet · ❌ known broken / not implemented
 | Climbing a wall hand over hand (D53) | 🧪 | `diag_wall` phase 7: up to +30 units a round, then a fall on letting go (no grips) |
 | Pause menu over the held world (D53) | 🧪 | `diag_start_at`: `pause: the menu over the held world, 2.00 m ahead`; the menu layer dump has no screenshot behind it; the stick still reaches the menu |
 | Counters along the forearms (D53) | ⬜ | log line only (`HUD: counters side by side along the forearms, 0.072 m`); crops checked against a play HUD dump; placement needs the headset |
-| Hand prediction (D53) | ⬜ | needs real controllers |
-| Steep cutscene shots on the cinema (D53) | 🧪 | new-save intro on a no-save copy of the run folder: 9 steep shots (-55 to +89 degrees) on the cinema, level ones immersive; one 0.8 s switch led to the 3 s hold |
+| Counters on the drawn forearm (D54) | ✅ unit test, 🧪 | `diag_swing` + `diag_late` + `diag_hud_seconds`: `arm HUD: hand ... within 0.1-0.6 cm` of the shown hand while swinging 3.3 m/s; unit tests for the box arm and the cell poses (on the arm, facing the eyes, reading left to right). Monado's null compositor draws no quads |
+| Hand prediction (D53) | ⬜ | needs real controllers; replaced by late-latched hands (D54) unless `late_hands` is off |
+| Hands on the controllers, late-latched (D54) | ✅ unit test, 🧪 | `diag_swing` (both hands 3.3 m/s in the air) with `diag_late`: at rest the correction is 0; swinging, the drawn hand was 60-100 ms behind and the correction runs along the motion (cos 0.95-1.0); `RT64_VR_LOG_LATE` shows 10 matrices moved; eye dumps show the arms joined at elbow and shoulder; the game's head point within 6 mm of the view's head. Unit tests for the rigid and skinned matrix math |
+| Steep cutscene shots on the cinema (D53) | — | removed in D54: it cut cutscenes between 2D and 3D |
+| Cutscenes stay 3D, tilt kept (D54) | 🧪 | new-save intro on a no-save copy of the run folder: 11 steep shots (-82 to +89 degrees), all 3D (`tilted, 3D`), no cinema switch; the only cinema is the main menu (D52) |
+| The game's own climbing grabs undone (D54) | 🧪 | `diag_climb` (with `diag_gestures = 0`, `diag_tag_anywhere = 0`): `undid the game's grab (state 13 -> 12, moved 1-2 units)` once at the spawn tree, no repeats; the grips climb DK Isles' leaning palm +83 units in 2 s and hold at the top |
+| Grips hold walls (D54) | 🧪 | `diag_wall` with `diag_wall_grip`: the wall climbs 67-73 units a round (30 before) |
+| Gestures quiet while climbing (D54) | ✅ unit test | hand over hand with grips by the hip, fast reaches, ducking: no gun, punch, orange, slam, instrument, no Z or B, and a punch works again after |
+| Paddle swimming (D54) | ✅ unit test, 🧪 | unit tests with strokes as people make them: breaststroke 1-3 m/s, a faster stroke faster, a reach as fast as the pull still swims, doggy paddle, wiggles under 0.4 m/s, glide, push down lifts, cap. `diag_swim_style = 2` (breaststroke, controllers held normally): 1-2 m/s on the surface, no sinking; `= 3` (doggy paddle): a steady 1.2 m/s; idle floats still |
 | Flat walls stop the hands and the body (D53) | 🧪 | `diag_wall` in DK's Treehouse (`diag_warp_first = 2`, `diag_warp_stops = 1`): 0 `THROUGH` lines in 3 rounds; pressing, the hands stop at the face; throws stop 1-3 units short. Before: no wall contacts at all, hands sank into room walls |
-| Swimming by the controllers' velocity (D50) | ✅ unit test, 🧪 | `diag_swim`: the scripted breaststroke reaches 6.0 m/s (cap 6.5), slow sink under water, no hidden sink on the seabed; unit tests for push, threshold, one hand, cap |
+| Swimming by the controllers' velocity (D50; replaced by the paddle model, D54) | ✅ unit test, 🧪 | `diag_swim`: the scripted breaststroke reaches 6.0 m/s (cap 6.5), slow sink under water, no hidden sink on the seabed; unit tests for push, threshold, one hand, cap |
 | Checklist on the hand (D50) | ✅ unit test, 🧪 | the Checklist tab renders (panel dump, `diag_vr_menu_tab = 6`); ticks save, reload and clear (unit test). The hand-held panel and its stick hold need the headset |
 | HUD on the arms (D50) | ⬜ | logged (`HUD: split onto the arms`); Monado's null compositor draws no quads |
 | Swimming by the swimming motion (D47, D48) | 🧪 | `diag_swim`, no grips: speed builds to the 6.5 m/s cap and glides; into a wall the speed drops to what slides along it (D48); grips on: the same; Swim strength 0.2 with the smallest settings doesn't move (in the inbox). Unit tests for breaststroke, push down, glide, cap, averaging, look, grip mode, a stroke ending out of the water |
@@ -179,6 +186,16 @@ with each build. Results go here, per level:
   floor, recentres on tiptoe and half crouched, over and over (the simulator's head never moves
   otherwise). Look for `diag height: ... origin 1.55 m over the floor` (the same every recentre),
   `eyes ... over the game floor` never under 0.15, and the game's `floor under the eyes` lines.
+- `diag_swing = 30` (after `diag_gorilla`): both hands swing side to side in the air in front
+  of the chest at 3.3 m/s, still every fourth second. With `diag_late` the host logs each late
+  hand correction against the hand's motion (`late hands: hand ... along its motion ... ms
+  ahead of the drawing`), the game's head point against the view's head, and (with
+  `diag_hud_seconds`) how far the forearm HUD's hand is from the shown hand.
+- `diag_swim_style = 2` / `3`: breaststroke / doggy paddle with the controllers held normally
+  (no palm turned to the water), grips open, strokes anchored where the run starts (the
+  simulator's head bob made hands placed from it read as strokes up and down).
+- Every diag run: set `diag_gestures = 0` and `diag_tag_anywhere = 0` unless they're the test
+  (the run folder's vr.toml has them on, and the gesture script overrides other scripted hands).
 - `diag_barrel = 120` (after `diag_gorilla`): looks for an open barrel (sweeping rings round the
   start, barrels spawn within ~550 units), stands 30 units off it and walks the body in. Look for
   `body in a barrel` and `in a barrel: ... it took us`.

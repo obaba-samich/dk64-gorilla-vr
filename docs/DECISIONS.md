@@ -652,3 +652,43 @@ still bad." Each was measured headless before and after:
 - Start DK64 from the headset: `tools/install-play.sh` adds a desktop entry with the
   X-WiVRn-VR category, which WiVRn lists in its lobby; `tools/headset-start.sh` starts the game
   in VR. WiVRn places the entry itself (a fixed corner button would need its client rebuilt).
+
+### D54. Headset round 4: 3D cutscenes, the game's grabs undone, wall grips, paddle swimming, late-latched hands
+"Still arm issues, still climbing issues (it puts the actual gorilla body on there), swimming
+is bad, animations cut from 2D to 3D randomly. If it supports 3D, do 3D." The user's own log
+and headless runs before and after:
+- 2D/3D cuts: the user's log showed every cut was D53's steep-shot cinema (a cutscene shot
+  pitched over 28 degrees went to the flat screen and back). Removed. Immersive cutscenes now
+  keep the game camera's tilt instead of levelling it (`cutscene_pitch`, on; replaces
+  `steep_shots_cinema`): a shot looking down at the island is framed as the game framed it, in
+  3D. The new-save intro headless: 11 steep shots, none on the cinema; the only cinema left is
+  the main menu (D52).
+- Climbing: the game latched the Kong onto trees, poles and ledges itself (states 13, 66, 93,
+  94), our Z press dropped it, and it latched again next frame, so the Kong's body sat on the
+  trunk. After the game's update a fresh grab in arm locomotion is now undone the same frame
+  (position and state 12 back, the spot remembered for the grips); setAction is patched to drop
+  the ledge hang (0xA). A closed grip on a hand touching a wall or trunk holds there
+  (`grip_walls`, on). Gestures don't fire while climbing or for half a second after (the
+  grip by the hip drew the gun, reaches were punches, ducking held Z). Headless, the leaning
+  palm in DK Isles climbs 83 units in 2 s with the grips; the wall climbs 67-73 (was 30).
+- Swimming: D53's palm rule used the controller's side axis as the palm, which in a normal grip
+  faces sideways, so a breaststroke's pull and reach cancelled (the user's log: 0.0-0.4 m/s and
+  sinking). Each hand is now a paddle: drag against the water's speed relative to the hand, its
+  area large moving back or sideways and small knifing forward along the look; the body has its
+  own drag, so you glide and slow; water no longer sinks you. Tuned on a model of real strokes
+  (unit tests, `diag_swim_style` 2 breaststroke and 3 doggy paddle with the controllers held
+  normally): breaststroke about 1-2 m/s, doggy paddle 1.2, wiggles under 0.4, idle still.
+  `swim_palm` defaults to 0 (schema 6 moves the old 0.85).
+- Arms: measured with `diag_swing` (both hands swinging 3.3 m/s in the air), the drawn hand
+  trailed the controller by 60-100 ms, about 0.2 m: the game draws a hand where the controller
+  was when it sampled the frame, then RT64 interpolates between game frames. D53's 45 ms host
+  lead (plus the game's own 45 ms) guessed at it and overshot. Now RT64 late-latches the box
+  arms (`late_hands`, on; rt64-vrhands.extra.patch, shared/rt64_vr_late.h): in each eye pass,
+  after interpolation, the hand's boxes move by a correction the host works out from that
+  display frame's controller pose, through the game's own mapping (yaw, arm scale, reach),
+  turned to the live aim; the forearm and upper arm are skinned (elbow half, wrist all) so the
+  arm stays joined. Hands on a surface are left where the game holds them. No lead is used.
+- Arm HUD: the counters were stuck to the controller, but the drawn hand reaches 15% further
+  (arm_scale) and the drawn forearm runs from the box elbow. They now lie on the drawn forearm,
+  worked out as the game draws it, on the face towards the eyes: within 0.1-0.6 cm of the shown
+  hand while swinging (was 5-8 cm at rest, about 20 cm moving).
