@@ -166,6 +166,14 @@ static const ChecklistItem kChecklist[] = {
     { "s15-12", "Trees: climb to the very top: you stop at the treetop, never higher into the air", "This round (D55)" },
     { "s15-13", "Gun out (right stick flick): you still row with your arms and the gun gestures fire", "This round (D55)" },
     { "s15-14", "Walk with the left stick if you use it: the Kong walks smoothly, never jumps back a step", "This round (D55)" },
+    { "s16-0", "Trees: open your grip near the top or halfway up, you fall at once (no pause first)", "This round (D56)" },
+    { "s16-1", "Trees: a grip a hand's width off the trunk still catches it", "This round (D56)" },
+    { "s16-2", "Vines: you stay on only while a grip is closed; open both hands and you drop straight off, no jumping to the next vine", "This round (D56)" },
+    { "s16-3", "Swimming: stroke while looking down at the water, you still go forward", "This round (D56)" },
+    { "s16-4", "Swimming: pushing off the pool floor or a wall is a gentle push, not a throw", "This round (D56)" },
+    { "s16-5", "Cutscenes: tap the left stick, the scene goes flat; tap again, 3D. Restart the game: that scene remembers", "This round (D56)" },
+    { "s16-6", "Main menu: you stand in the jungle with the barrels in front of you (tap the left stick for the big screen)", "This round (D56)" },
+    { "s16-7", "Cutscenes: no small snap half a second after the camera changes to a new shot", "This round (D56)" },
 };
 
 constexpr int kChecklistCount = int(sizeof(kChecklist) / sizeof(kChecklist[0]));
