@@ -72,6 +72,8 @@ dumps and logs) · ⬜ not checked yet · ❌ known broken / not implemented
 | The 2D/3D tap, remembered per cutscene (D56) | 🧪 | `diag_view_tap = 1`: both boot cutscenes went flat 0.04 s after the tap, `cutscene-views.txt` had them; the next run loaded 2 and started both flat |
 | Main menu around you (D56) | 🧪 | `diag_menu_eyes`: no cinema, `main menu: around you, its barrels 2.00 m ahead`; the eye dump shows the jungle |
 | Cutscene shots' own swing eased (D56) | 🧪 | `diag_camera_log` over the boot cutscenes: the game's 27 degree swing 0.45 s after a cut showed at up to 4 degrees a headset frame, now 1.1; cuts still jump |
+| Start DK64 on WiVRn's PC dashboard (D57) | 🧪 | `tools/wivrn-button/test.sh`: the real dashboard on a virtual display, server running, button at 781,752 in the 900x800 window; its link went through the desktop portal to `url-handler.sh` (`test link received`); `gio open 'dk64vr:rm -rf'` is ignored |
+| Look around while paused (D57) | 🧪 | `diag_start_at = 60`, `diag_start_again = 12`: `world hold on`, eye dumps 1.5 s and 20 s in show the textured world from moving eyes; Start again: `world hold off`, 334-345 draws, game 30 Hz, no missed frames |
 | Climbing a wall hand over hand (D53) | 🧪 | `diag_wall` phase 7: up to +30 units a round, then a fall on letting go (no grips) |
 | Pause menu over the held world (D53) | 🧪 | `diag_start_at`: `pause: the menu over the held world, 2.00 m ahead`; the menu layer dump has no screenshot behind it; the stick still reaches the menu |
 | Counters along the forearms (D53) | ⬜ | log line only (`HUD: counters side by side along the forearms, 0.072 m`); crops checked against a play HUD dump; placement needs the headset |
@@ -198,6 +200,8 @@ with each build. Results go here, per level:
 - `diag_view_tap = 1`: the 2D/3D tap one second into each cutscene. Delete `cutscene-views.txt`
   in the run folder after.
 - `diag_menu_eyes`: the eyes dumped 3 s into the main menu (`vr-dumps/`).
+- `diag_start_again`: Start pressed again this many seconds after `diag_start_at` (closes the
+  pause). With `diag_start_at` the pause also dumps the eyes a second time 20 s in.
 - `diag_swing = 30` (after `diag_gorilla`): both hands swing side to side in the air in front
   of the chest at 3.3 m/s, still every fourth second. With `diag_late` the host logs each late
   hand correction against the hand's motion (`late hands: hand ... along its motion ... ms

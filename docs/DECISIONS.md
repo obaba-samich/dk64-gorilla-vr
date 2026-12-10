@@ -757,3 +757,31 @@ Headset round 5 (a 6-minute session log, `run/logs/last-run.log`) and the user's
   log match the game's own black load screens (no camera drawn for ~1 s).
 - PC side: WiVRn's dashboard has no start button (v26.9's QML: only a server switch). Its
   Settings page has "Autostart application", which can be set to Start DK64.
+
+### D57. Round 5, continued: a Start DK64 button on WiVRn's PC dashboard, a live paused world
+- **The PC dashboard's button** (`dca2361`, `3a7117b`): WiVRn's dashboard (flatpak, Qt/Kirigami)
+  has no start button, and its QML sits in its binary ahead of every import path, so
+  `QML_IMPORT_PATH` can't replace its pages (tried: the engine resolves its module from
+  `qrc:/qt/qml` first). What it does take from outside is the Qt Quick Controls style: it picks
+  KDE's only when `QT_QUICK_CONTROLS_STYLE` is unset. `tools/play.sh` starts it with the
+  `Dk64vr` style (`tools/wivrn-button`): KDE's style for every control (qmldir `import
+  org.kde.desktop`) except `ApplicationWindow`, which is the same window plus a Start DK64
+  button bottom right on the main page, enabled while a headset is connected and no VR app
+  runs. `KIRIGAMI_FORCE_STYLE=org.kde.desktop` keeps Kirigami's KDE theme. QML can't start a
+  program, and the dashboard is sandboxed, so the button opens a `dk64vr:start` link; the desktop
+  portal runs `tools/wivrn-button/url-handler.sh` on the host (registered by
+  `tools/install-play.sh`), which starts the game like the headset lobby's Start DK64 and acts on
+  nothing else. Started from the app menu, WiVRn shows its stock dashboard.
+  `tools/wivrn-button/test.sh` runs the real dashboard on a virtual X display with the button
+  pressing itself on `dk64vr:test`; the dashboard passes its arguments on to WiVRn's server, so
+  the test switch is in the copied QML, not an argument.
+- **Look around while paused** (`41c7898`, `pause_live`, on): DK64 draws 7 calls an eye while
+  paused against 334 in play, so there's nothing to draw from the paused frames themselves. RT64
+  (`rt64-worldhold.extra.patch`) now keeps the last game frame that drew a world (24 or more
+  calls under the camera) out of its workload ring and, while the host sets
+  `VrFrame::holdWorld` (the floating pause menu), draws it for each display frame's eyes,
+  matched against itself so nothing moves; each new pause frame still gives the HUD layer from a
+  left-eye pass of its own. The ring is 5 (one kept, RT64's 4 left: with 4 the writer deadlocked
+  at the boot menu, its unfinished slot counting as not written); the writer skips the kept slot
+  and the reader follows the order written (`nextCursor`). The kept frame is drawn with the
+  newest frame number so the texture cache doesn't age its textures out (checked 20 s in).
