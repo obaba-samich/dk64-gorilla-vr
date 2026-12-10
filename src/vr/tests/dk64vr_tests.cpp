@@ -2930,6 +2930,43 @@ static void lateXform(const float m[16], const float v[3], float out[3]) {
     }
 }
 
+static void testForearmCells() {
+    // D54: the forearm HUD sits on the drawn box arm. Head at 1.6 m facing -z, the left hand
+    // held across the chest (to the right, in front), arm scale 1.15
+    const Vec3 head { 0.0f, 1.6f, 0.0f };
+    const Vec3 hand { 0.15f, 1.2f, -0.35f };
+    const BoxArm arm = boxArm(head, hand, 0.0f, 0, 1.15f);
+    CHECK_NEAR(arm.shoulder.x, -0.18, 1e-5);
+    CHECK_NEAR(arm.shoulder.y, 1.36, 1e-5);
+    const float seg = 0.36f * 1.15f;
+    auto dist = [](const Vec3 &a, const Vec3 &b) { const Vec3 d { a.x - b.x, a.y - b.y, a.z - b.z }; return std::sqrt(dot(d, d)); };
+    CHECK_NEAR(dist(arm.shoulder, arm.elbow), seg, 1e-4);   // both bones their length (in reach)
+    CHECK_NEAR(dist(arm.elbow, arm.hand), seg, 1e-4);
+    CHECK(arm.elbow.x < arm.shoulder.x + 0.01f);              // the left elbow bends out to the left
+    CHECK(arm.elbow.y < 0.5f * (arm.shoulder.y + arm.hand.y)); // and down
+    // a cell 0.1 m back from the hand, lifted 4 cm: on the forearm's line, 4 cm off its axis,
+    // facing the eye, reading left to right as seen from the eye
+    const Vec3 eye { 0.0f, 1.62f, -0.05f };
+    const Pose cell = forearmCellPose(arm, eye, 0.1f, 0.0f, 0.04f);
+    const Vec3 f = normalize(Vec3 { arm.hand.x - arm.elbow.x, arm.hand.y - arm.elbow.y, arm.hand.z - arm.elbow.z });
+    const Vec3 onAxis { arm.hand.x - f.x * 0.1f, arm.hand.y - f.y * 0.1f, arm.hand.z - f.z * 0.1f };
+    CHECK_NEAR(dist(cell.p, onAxis), 0.04, 1e-4);
+    const Vec3 z = quatRotate(cell.q, Vec3 { 0.0f, 0.0f, 1.0f });
+    const Vec3 x = quatRotate(cell.q, Vec3 { 1.0f, 0.0f, 0.0f });
+    const Vec3 toEye = normalize(Vec3 { eye.x - cell.p.x, eye.y - cell.p.y, eye.z - cell.p.z });
+    CHECK(dot(z, toEye) > 0.5f);
+    CHECK_NEAR(std::fabs(dot(x, f)), 1.0, 1e-4);              // upright along the arm
+    CHECK(x.x > 0.0f);                                         // runs to the eye's right
+    // the right arm mirrors: still reads to the right
+    const BoxArm rightArm = boxArm(head, Vec3 { -0.15f, 1.2f, -0.35f }, 0.0f, 1, 1.15f);
+    const Pose rc = forearmCellPose(rightArm, eye, 0.1f, 0.0f, 0.04f);
+    CHECK(quatRotate(rc.q, Vec3 { 1.0f, 0.0f, 0.0f }).x > 0.0f);
+    // a row across the arm moves the cell image-down, still the same height off the axis plane
+    const Pose low = forearmCellPose(arm, eye, 0.1f, 0.03f, 0.04f);
+    const Vec3 y = quatRotate(cell.q, Vec3 { 0.0f, 1.0f, 0.0f });
+    CHECK_NEAR(dot(Vec3 { low.p.x - cell.p.x, low.p.y - cell.p.y, low.p.z - cell.p.z }, y), -0.03, 1e-4);
+}
+
 static void testLateRigid() {
     // a finger box 10 units ahead of the hand at (100, 50, 0), half size 2 units: the hand moves
     // 5 units right and turns 90 degrees about +y (aim +z -> +x); the box follows round the hand
@@ -3104,6 +3141,7 @@ int main() {
     testBillboardMatching();
     testBillboardDegenerate();
     testBillboardGroups();
+    testForearmCells();
     testLateRigid();
     testLateLimb();
     testBillboardViewpointBothEyes();

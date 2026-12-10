@@ -325,6 +325,51 @@ void hudSolve(const float black[3], const float white[3], float colour[3], float
     }
 }
 
+BoxArm boxArm(const Vec3 &head, const Vec3 &hand, float headYaw, int handIndex, float armScale) {
+    const float side = (handIndex == 0) ? -1.0f : 1.0f;
+    const Vec3 up { 0.0f, 1.0f, 0.0f };
+    const Vec3 right = quatRotate(quatFromYaw(headYaw), Vec3 { 1.0f, 0.0f, 0.0f });
+    BoxArm arm;
+    arm.hand = hand;
+    arm.shoulder = { head.x + right.x * side * 0.18f, head.y - 0.24f, head.z + right.z * side * 0.18f };
+    const Vec3 d { hand.x - arm.shoulder.x, hand.y - arm.shoulder.y, hand.z - arm.shoulder.z };
+    const float dist = std::sqrt(dot(d, d));
+    const float seg = 0.36f * armScale;
+    const Vec3 dir = (dist > 1e-4f) ? Vec3 { d.x / dist, d.y / dist, d.z / dist } : Vec3 { 0.0f, -1.0f, 0.0f };
+    const float reach = dist * 0.5f;
+    const float out = (reach < seg) ? std::sqrt(seg * seg - reach * reach) : 0.0f;
+    Vec3 bend { right.x * side, -0.6f, right.z * side };
+    const float along = dot(bend, dir);
+    bend = { bend.x - dir.x * along, bend.y - dir.y * along, bend.z - dir.z * along };
+    const float bl = std::sqrt(dot(bend, bend));
+    bend = (bl > 1e-4f) ? Vec3 { bend.x / bl, bend.y / bl, bend.z / bl } : right;
+    arm.elbow = { arm.shoulder.x + d.x * 0.5f + bend.x * out, arm.shoulder.y + d.y * 0.5f + bend.y * out, arm.shoulder.z + d.z * 0.5f + bend.z * out };
+    (void)up;
+    return arm;
+}
+
+Pose forearmCellPose(const BoxArm &arm, const Vec3 &eye, float along, float across, float lift) {
+    Vec3 f { arm.hand.x - arm.elbow.x, arm.hand.y - arm.elbow.y, arm.hand.z - arm.elbow.z };   // elbow to hand
+    const float fl = std::sqrt(dot(f, f));
+    f = (fl > 1e-4f) ? Vec3 { f.x / fl, f.y / fl, f.z / fl } : Vec3 { 0.0f, 0.0f, -1.0f };
+    const Vec3 at { arm.hand.x - f.x * along, arm.hand.y - f.y * along, arm.hand.z - f.z * along };
+    // the face: towards the eye, square to the arm
+    Vec3 n { eye.x - at.x, eye.y - at.y, eye.z - at.z };
+    const float nf = dot(n, f);
+    n = { n.x - f.x * nf, n.y - f.y * nf, n.z - f.z * nf };
+    const float nl = std::sqrt(dot(n, n));
+    n = (nl > 1e-4f) ? Vec3 { n.x / nl, n.y / nl, n.z / nl } : Vec3 { 0.0f, 1.0f, 0.0f };
+    // reading direction: along the arm, whichever way runs to the eye's right
+    const Vec3 toEye { eye.x - at.x, eye.y - at.y, eye.z - at.z };
+    const Vec3 eyeRight = cross(Vec3 { 0.0f, 1.0f, 0.0f }, toEye);   // the eye's right, looking at the cell
+    const Vec3 x = (dot(f, eyeRight) < 0.0f) ? Vec3 { -f.x, -f.y, -f.z } : f;
+    const Vec3 y = cross(n, x);
+    Pose p;
+    p.q = quatFromBasis(x, y, n);
+    p.p = { at.x + n.x * lift - y.x * across, at.y + n.y * lift - y.y * across, at.z + n.z * lift - y.z * across };
+    return p;
+}
+
 Pose noRollPose(const Quat &head, const Vec3 &headPos, float distance) {
     const Vec3 f = quatRotate(head, Vec3 { 0.0f, 0.0f, -1.0f });
     const float yaw = std::atan2(-f.x, -f.z);

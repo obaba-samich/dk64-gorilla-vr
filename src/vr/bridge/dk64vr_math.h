@@ -69,6 +69,19 @@ Pose beamPose(const Vec3 &from, const Vec3 &to, const Vec3 &eye);
 // `distance` ahead of `headPos`.
 Pose noRollPose(const Quat &head, const Vec3 &headPos, float distance);
 
+// The box arm as the game draws it (patches/vr_gorilla.c, vr_gorilla_draw_hands), in play space
+// (metres): the shoulder 0.18 m to the side of the head and 0.24 m under it (the head's yaw),
+// both bones 0.36 m times the arm scale, the elbow pushed out and down by what the bones have
+// left over. handIndex 0 is the left.
+struct BoxArm {
+    Vec3 shoulder, elbow, hand;
+};
+BoxArm boxArm(const Vec3 &head, const Vec3 &hand, float headYaw, int handIndex, float armScale);
+// A forearm HUD cell (D54): `along` metres from the hand towards the elbow and `across` metres
+// across the arm (image down), on the side of the forearm facing `eye`, `lift` metres off the
+// arm's axis. The quad (facing +Z) reads left to right as seen from `eye`, upright along the arm.
+Pose forearmCellPose(const BoxArm &arm, const Vec3 &eye, float along, float across, float lift);
+
 // Heading of a view's camera (counter-clockwise from above, radians, as quatYaw) and its
 // position.
 float viewHeading(const Mat4 &view);

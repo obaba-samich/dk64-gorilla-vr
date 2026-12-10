@@ -739,6 +739,7 @@ public:
         for (int i = 0; i < 2; i++) {
             RT64::VrLateHand &out = hands[i];
             out = RT64::VrLateHand {};
+            lateShownValid[i] = false;
             if (!b.late_ok[i] || (blend && !p.late_ok[i])) {
                 continue;
             }
@@ -757,6 +758,8 @@ public:
             }
 
             out.valid = 1;
+            lateShown[i] = { pivot.x + offset.x, pivot.y + offset.y, pivot.z + offset.z };
+            lateShownValid[i] = true;
             out.pivot[0] = pivot.x; out.pivot[1] = pivot.y; out.pivot[2] = pivot.z;
             out.offset[0] = offset.x; out.offset[1] = offset.y; out.offset[2] = offset.z;
             // the hand's frame as the game builds it from an aim: side = up x aim, palm up = aim x side
@@ -779,6 +782,15 @@ public:
             }
 
             any = true;
+            if ((setting("diag_late") != 0.0) && (eye == 0) && (displayS - lateAnchorLogS >= 2.0)) {
+                // where the game's hands hang from (its head point) against the head in this view
+                lateAnchorLogS = displayS;
+                const Vec3 anchor = sub(pivot, drawnOff);
+                const Vec3 headView = toWorld(lateLiveHead, lateScale);
+                const Vec3 cam { lateCamHead.x + headView.x, lateCamHead.y + headView.y, lateCamHead.z + headView.z };
+                const Vec3 d = sub(anchor, cam);
+                dk64vr_logf("late hands: the game's head point is %.3f %.3f %.3f m from the view's head (hand %d)", d.x / lateScale, d.y / lateScale, d.z / lateScale, i);
+            }
             if ((setting("diag_late") != 0.0) && (eye == 0)) {
                 // the correction against the hand's own motion: along it, by the drawing's lag
                 const Vec3 v = toWorld(lateLiveVel[i], k);
@@ -948,6 +960,7 @@ public:
         fromMat4(eyeView(view, eyeInHead[eye], scale), outView);
         latePrev = prev;
         lateBody = body;
+        lateCamHead = head;
         lateW = w;
         lateYaw = yaw;
         lateScale = scale;
@@ -3524,6 +3537,7 @@ private:
         // what the late-latched hands move to in this display frame's eye passes
         lateLiveValid = (h.valid != 0);
         lateLiveHead = { h.head[0], h.head[1], h.head[2] };
+        lateLiveHeadYaw = h.head_yaw;
         for (int i = 0; i < 2; i++) {
             lateLiveHand[i] = { h.hand[i][0], h.hand[i][1], h.hand[i][2] };
             lateLiveDir[i] = { h.hand_dir[i][0], h.hand_dir[i][1], h.hand_dir[i][2] };
@@ -4582,40 +4596,64 @@ private:
         const float perPixel = 0.45f * float(setting("wrist_hud_size")) / 100.0f;
         const float cellPitch = 102.0f * perPixel;   // one step along the arm
         const float rowPitch = 36.0f * perPixel;     // one row outwards
-        const float tilt = 0.45f;                    // towards the eyes, about the forearm
         const float sx = float(hudChain.width) / 320.0f, sy = float(hudChain.height) / 240.0f;
+        // On the drawn forearm (D54): the Kong's arm hangs from your head and reaches 15% further
+        // than yours (arm_scale), and the drawn forearm runs from its elbow to its hand, so cells
+        // stuck to the controller floated off it. The arm is worked out here as the game draws
+        // it (boxArm), from the live hands as the late-latched hands are shown; a hand held on a
+        // surface is where the game holds it.
+        const float armScale = float(setting("arm_scale"));
+        const float scale = (lastBody.world_scale > 0.0f) ? lastBody.world_scale : float(setting("world_scale"));
+        const float reach = (lastBody.hand_reach > 0.0f) ? lastBody.hand_reach / scale : 10.0f;
+        const float thick = 0.8f * 1.2f / scale;      // the forearm box's half thickness (hand_radius 1.2 units)
+        const float palm = 1.0f * 1.2f / scale;       // the palm box reaches this far back from the hand
+        const Vec3 eyeMid { 0.5f * (eyeInHead[0].p.x + eyeInHead[1].p.x), 0.5f * (eyeInHead[0].p.y + eyeInHead[1].p.y),
+            0.5f * (eyeInHead[0].p.z + eyeInHead[1].p.z) };
         for (int hand = 0; hand < 2; hand++) {
+            // (an untracked hand shows no cells; the synthetic hands of a diag run count as tracked)
             Pose aim;
-            if (!input.aimPose(hand, aim)) {
+            if (!lateLiveValid || (!input.aimPose(hand, aim) && !(setting("diag_gorilla") > 0.0))) {
                 continue;
             }
-            // Aim space: -Z where the controller points, +Y up, +X to its right. Held across the
-            // chest the left hand points right, so along the arm (image right) is towards the
-            // hand (-Z) and away from you (image up) is -X; the right hand mirrors that.
-            const float side = (hand == 0) ? 1.0f : -1.0f;
-            const Vec3 along = { 0.0f, 0.0f, -side };
-            const Vec3 away = { -side, 0.0f, 0.0f };
-            const Vec3 up = { 0.0f, 1.0f, 0.0f };
-            // the face leans towards you: rotated about the forearm
-            const float c = std::cos(tilt), sn = std::sin(tilt);
-            const Vec3 faceUp = { -away.x * sn + up.x * c, -away.y * sn + up.y * c, -away.z * sn + up.z * c };
-            const Vec3 faceAway = { away.x * c + up.x * sn, away.y * c + up.y * sn, away.z * c + up.z * sn };
-            const Quat q = quatFromBasis(along, faceAway, faceUp);
-            // the row starts just behind the wrist and runs back along the forearm, on top of it
-            // (the drawn arm is a gorilla's, thicker than yours)
-            const Vec3 wrist = { 0.0f, 0.05f, 0.09f };
+            Vec3 handPlay;
+            if (lastBody.touching[hand] && lateViewValid) {
+                // the drawn hand from the world back to the play space, as the view maps it
+                const float s = std::sin(lateYaw), c = std::cos(lateYaw);
+                const float dx = (lastBody.hand[hand][0] - lateCamHead.x) / lateScale, dy = (lastBody.hand[hand][1] - lateCamHead.y) / lateScale,
+                    dz = (lastBody.hand[hand][2] - lateCamHead.z) / lateScale;
+                const float fwd = s * dx + c * dz, rgt = -c * dx + s * dz;
+                handPlay = { rgt, dy, -fwd };
+            }
+            else {
+                Vec3 rel { (lateLiveHand[hand].x - lateLiveHead.x) * armScale, (lateLiveHand[hand].y - lateLiveHead.y) * armScale,
+                    (lateLiveHand[hand].z - lateLiveHead.z) * armScale };
+                const float l = std::sqrt(dot(rel, rel));
+                if (l > reach) {
+                    rel = { rel.x * reach / l, rel.y * reach / l, rel.z * reach / l };
+                }
+                handPlay = { lateLiveHead.x + rel.x, lateLiveHead.y + rel.y, lateLiveHead.z + rel.z };
+            }
+            const BoxArm arm = boxArm(lateLiveHead, handPlay, lateLiveHeadYaw, hand, armScale);
+            if ((setting("diag_late") != 0.0) && lateShownValid[hand] && lateViewValid && (displayS - armHudLogS >= 1.0)) {
+                // the HUD's hand against the hand the eye pass showed, both in the play space
+                armHudLogS = displayS;
+                const float s = std::sin(lateYaw), c = std::cos(lateYaw);
+                const float dx = (lateShown[hand].x - lateCamHead.x) / lateScale, dy = (lateShown[hand].y - lateCamHead.y) / lateScale,
+                    dz = (lateShown[hand].z - lateCamHead.z) / lateScale;
+                const Vec3 shown { -c * dx + s * dz, dy, -(s * dx + c * dz) };
+                const Vec3 d { shown.x - handPlay.x, shown.y - handPlay.y, shown.z - handPlay.z };
+                dk64vr_logf("arm HUD: hand %d on the shown hand within %.1f cm (%.1f %.1f %.1f)", hand, 100.0f * std::sqrt(dot(d, d)), 100.0f * d.x, 100.0f * d.y, 100.0f * d.z);
+            }
             const ArmCell *cells = (hand == 0) ? LeftCells : RightCells;
             const int count = (hand == 0) ? int(std::size(LeftCells)) : int(std::size(RightCells));
+            const int rows = (hand == 0) ? 1 : 2;
             for (int i = 0; i < count; i++) {
                 const ArmCell &cell = cells[i];
                 const float w = (cell.x1 - cell.x0) * perPixel, hgt = (cell.y1 - cell.y0) * perPixel;
-                // the first cell's near edge at the wrist, then along the arm towards the elbow
-                // (+Z): for the left hand "along" points to the hand, so the row runs the other way
-                const float a = cell.col * cellPitch + 0.5f * w;
-                const float o = cell.row * rowPitch;
-                Pose onArm;
-                onArm.p = { wrist.x + faceAway.x * o, wrist.y + faceAway.y * o, wrist.z + a + faceAway.z * o };
-                onArm.q = q;
+                // from just behind the palm towards the elbow, rows across the arm's face
+                const float a = palm + cell.col * cellPitch + 0.5f * w;
+                const float o = (cell.row - 0.5f * float(rows - 1)) * rowPitch;
+                const Pose onArm = forearmCellPose(arm, eyeMid, a, o, thick + 0.004f);
                 XrCompositionLayerQuad quad = { XR_TYPE_COMPOSITION_LAYER_QUAD };
                 quad.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT | XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT;
                 quad.space = localSpace;
@@ -4623,7 +4661,7 @@ private:
                 quad.subImage.swapchain = hudChain.handle;
                 quad.subImage.imageRect.offset = { int32_t(cell.x0 * sx), int32_t(cell.y0 * sy) };
                 quad.subImage.imageRect.extent = { int32_t((cell.x1 - cell.x0) * sx), int32_t((cell.y1 - cell.y0) * sy) };
-                quad.pose = toXr(poseMul(aim, onArm));
+                quad.pose = toXr(poseMul(origin, onArm));
                 quad.size = { w, hgt };
                 out.push_back(quad);
             }
@@ -5204,9 +5242,15 @@ private:
     // and weight the first-person view of the current eye pass was built from
     bool lateLiveValid = false;
     Vec3 lateLiveHand[2] {}, lateLiveDir[2] {}, lateLiveHead {}, lateLiveVel[2] {};
+    float lateLiveHeadYaw = 0.0f;
+    Vec3 lateShown[2] {};         // where the last eye pass showed each hand (world), for diag_late
+    bool lateShownValid[2] {};
+    double armHudLogS = 0.0;
     bool lateViewValid = false;
     dk64vr_body latePrev {}, lateBody {};
     float lateW = 1.0f, lateYaw = 0.0f, lateScale = 1.0f;
+    Vec3 lateCamHead {};          // the interpolated body.head the view was built from (the play space's origin)
+    double lateAnchorLogS = 0.0;
     double lateLogS = 0.0;
     bool diagSwimBaseSet = false; // diag_swim styles 2 and 3: where the strokes hang off
     Vec3 diagSwimBase {};
