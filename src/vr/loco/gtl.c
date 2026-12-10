@@ -65,6 +65,7 @@ void gtl_default_params(gtl_params *p) {
     p->ground_normal_y = 0.6f;
 
     p->unstick_distance = 3.0f;
+    p->grip_release_cool = 0.25f;
     p->slip_threshold = 0.95f;
 
     p->swim_accel = 1.17f;
@@ -275,6 +276,7 @@ static void place_hand(gtl_state *s, const gtl_params *p, const gtl_world *w, co
     gtl_vec3 move;
     gtl_hit hit;
     int was = hand->touching;
+    int was_held = hand->held;
     float speed;
 
     hand->was_touching = was;
@@ -297,6 +299,20 @@ static void place_hand(gtl_state *s, const gtl_params *p, const gtl_world *w, co
             }
         }
         hand->touching = 1;
+        hand->release_cool = 0.0f;
+        return;
+    }
+
+    /* A grip just opened: the hand lets go of whatever it held (a trunk's collision held the
+     * body up until the controller moved away: round 5's delay before the fall), and for a
+     * moment it passes through surfaces, so it doesn't catch the trunk it let go of. */
+    if (was_held && was) {
+        hand->release_cool = p->grip_release_cool;
+    }
+    if (hand->release_cool > 0.0f) {
+        hand->release_cool -= dt;
+        hand->pos = target;
+        hand->touching = 0;
         return;
     }
 
@@ -417,7 +433,8 @@ void gtl_step(gtl_state *s, const gtl_params *p, const gtl_world *w, const gtl_i
             if (hand->held) {
                 was_climbing = 1;
             }
-            if (!in->hand_hold[h] && !still_stuck(w, p, hand, target)) {
+            if (!in->hand_hold[h] && (hand->held || !still_stuck(w, p, hand, target))) {
+                /* a grip opening lets go at once, whatever the hand is against (round 5) */
                 /* lifting off: let go now instead of dragging the body towards the hand */
                 continue;
             }

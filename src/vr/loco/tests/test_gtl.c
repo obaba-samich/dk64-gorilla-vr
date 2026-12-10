@@ -728,6 +728,30 @@ static void test_swim_looking_down(void) {
     CHECK(doggy_down > 0.6f, "doggy paddle looking down: %f m/s", doggy_down);
 }
 
+static void test_grip_open_lets_go_at_once(void) {
+    /* round 5: a grip opened on a tree trunk kept the hand stuck to the trunk's collision (an
+     * open hand stays on what it touches), holding the body until the controller moved away:
+     * a delay before the fall. Opening the grip lets go at once, the controller where it was. */
+    rig r;
+    setup_hand_on_floor(&r);
+    r.in.hand_hold[0] = 1;
+    rig_step(&r, 10, Z3, Z3, Z3);
+    CHECK(r.s.hand[0].touching && r.s.hand[0].held, "the grip should hold");
+    r.in.hand_hold[0] = 0;
+    rig_step(&r, 1, Z3, Z3, Z3);
+    CHECK(!r.s.hand[0].touching, "the hand stayed on after the grip opened");
+    /* and it doesn't catch the same spot again straight away */
+    rig_step(&r, 5, V(0, -0.1f, 0), Z3, Z3);
+    CHECK(!r.s.hand[0].touching, "the hand caught the surface again within 0.1 s of letting go");
+    /* an open hand that never gripped still stays on what it touches (Gorilla Tag) */
+    {
+        rig r2;
+        setup_hand_on_floor(&r2);
+        rig_step(&r2, 3, Z3, Z3, Z3);
+        CHECK(r2.s.hand[0].touching, "an open hand on the floor should stay on it");
+    }
+}
+
 static void test_water_push_off_is_gentle(void) {
     /* round 5: a hand on the pool floor let go at land speed threw you 3-6 m/s through the water.
      * The same hard push as test_fast_push_launches, in the water: a push, not a throw */
@@ -930,6 +954,7 @@ int main(void) {
         { "water breaststroke by motion", test_water_motion_breaststroke },
         { "swimming looking down", test_swim_looking_down },
         { "water push off is gentle", test_water_push_off_is_gentle },
+        { "an opened grip lets go at once", test_grip_open_lets_go_at_once },
         { "water push down rises", test_water_motion_push_down_rises },
         { "water stroke ends out of the water", test_water_stroke_ends_out_of_water },
         { "still water is still", test_water_still_is_still },

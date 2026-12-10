@@ -65,6 +65,9 @@ typedef struct gtl_params {
     float ground_normal_y;     /* surfaces with normal.y above this count as ground */
 
     float unstick_distance;    /* a stuck hand lets go once the controller is this far from it */
+    float grip_release_cool;   /* s: after a grip opens the hand passes through surfaces this
+                                * long, so the trunk it held doesn't hold the body up (round 5:
+                                * a delay letting go of a tree before the fall) */
     float slip_threshold;      /* surfaces with slip >= this never grip */
 
     /* Water: MonkeSwim's stroke (github.com/AHauntedArmy/MonkeSwim, GPL-3.0, SwimManager.cs and
@@ -156,6 +159,7 @@ typedef struct gtl_hand {
     int stroking;              /* a swim stroke is going on */
     gtl_vec3 stroke_sum;       /* its direction so far (MonkeSwim's smoothed direction) */
     int held;                  /* a grip held it (hand_hold) this step */
+    float release_cool;        /* s: just let go of a grip, the hand doesn't stick to anything */
 } gtl_hand;
 
 typedef struct gtl_state {
