@@ -806,6 +806,7 @@ static void vr_diag_wall(Actor *player, u8 st) {
 }
 
 static s32 vr_vine_held;
+#define VR_TREE_GRAB_MARGIN 0.5f   // metres past a climbable's reach a closing grip still takes hold
 static s32 vr_drive_fallback_logged;
 
 static s32 vr_should_drive(Actor *player) {
@@ -2179,7 +2180,11 @@ void vr_gorilla_pre_frame(void) {
                     if (d < cbest) {
                         cbest = d;
                     }
-                    if (d < reach + vr_params.hand_radius) {
+                    // a hand within half a metre of a trunk's surface takes hold beside it (round
+                    // 5: trees were hard to grab, their collision is thin: a miss at 35 units with
+                    // 22 the limit), not past its ends (the treetop stays where it was)
+                    f32 margin = (vr_climbable_over < 5.0f) ? VR_TREE_GRAB_MARGIN * vr_ws : 0.0f;
+                    if (d < reach + vr_params.hand_radius + margin) {
                         on[h] = 1;
                     } else if (vr_grip_climbing && d < 40.0f && vr_climbable_over < 10.0f) {
                         // mid-climb the body drifts off a leaning trunk (headless: 23-26 units
