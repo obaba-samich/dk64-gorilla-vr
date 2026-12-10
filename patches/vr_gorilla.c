@@ -933,7 +933,16 @@ static void vr_setup_params(Actor *player) {
     vr_params.paddle_deadzone = 0.015f * vr_ws;
     vr_params.swim_min_hand_speed = 1.0f * vr_ws;
     vr_params.swim_palm = vr_hands.swim_palm;
-    vr_params.water_gravity = 0.31f * vr_ws;
+    // the paddle model (D54): the Swim strength slider scales the paddles, 1.17 (its default,
+    // MonkeSwim's number for the stroke mode) is 1.8; neutral in the water, no slow sink
+    vr_params.swim_gain = 1.8f * vr_params.swim_accel / 1.17f;
+    vr_params.swim_hand_drag = 1.2f / vr_ws;
+    vr_params.swim_body_drag = 0.12f / vr_ws;
+    vr_params.swim_linear_drag = 0.3f;
+    vr_params.swim_reach_area = 0.05f;
+    vr_params.swim_idle_area = 0.08f;
+    vr_params.swim_idle_speed = 0.5f * vr_ws;
+    vr_params.water_gravity = 0.0f;
     vr_params.unstick_distance = 1.0f * vr_ws;
     vr_params.history_frames = 3;
     vr_params.gravity = 0.0f;  // the game's own
@@ -2302,10 +2311,13 @@ void vr_gorilla_pre_frame(void) {
     if (vr_in_water) {
         vr_fly_end("water");
         if ((vr_frame % 30) == 0) {
-            recomp_printf("[vr-loco] swimming: at %.0f %.0f %.0f, speed %.1f m/s, up %.1f m/s (state %d)\n", player->x_position,
+            recomp_printf("[vr-loco] swimming: at %.0f %.0f %.0f, speed %.1f m/s, up %.1f m/s (state %d), hands %.1f %.1f %.1f / %.1f %.1f %.1f m/s, look %.2f %.2f %.2f%s\n", player->x_position,
                 player->y_position, player->z_position,
                 vr_sqrt(vr_loco.velocity.x * vr_loco.velocity.x + vr_loco.velocity.z * vr_loco.velocity.z) / vr_ws,
-                vr_loco.velocity.y / vr_ws, player->control_state);
+                vr_loco.velocity.y / vr_ws, player->control_state,
+                in.hand_vel[0].x / vr_ws, in.hand_vel[0].y / vr_ws, in.hand_vel[0].z / vr_ws,
+                in.hand_vel[1].x / vr_ws, in.hand_vel[1].y / vr_ws, in.hand_vel[1].z / vr_ws,
+                in.look.x, in.look.y, in.look.z, vr_surface_swim ? ", surface" : "");
         }
     }
     if (vr_flying) {

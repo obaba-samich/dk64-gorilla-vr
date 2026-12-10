@@ -93,6 +93,21 @@ typedef struct gtl_params {
                                   between its motion and the palm's axis (edge-on: 1 - swim_palm).
                                   0 pushes the same whatever the hand's turn (D50) */
     float water_gravity;       /* units/s^2 downwards in water, swim_by_velocity only */
+    /* Water, swim_by_velocity (D54, the paddle model): each hand is a paddle and the body a hull
+     * in still water. A hand's push is the water's drag on it, against its speed through the
+     * water squared (body speed + the hand's own, times swim_gain), so a quick pull outdoes the
+     * slower reach back and the push fades as the body catches up with the hands (a natural
+     * top speed); a hand reaching towards the look is streamlined (swim_reach_area), one held
+     * still is small (swim_idle_area). The body loses speed to drag (quadratic and linear),
+     * so nothing builds up while you drift: round 3 sank you steadily at up to 1.8 m/s and
+     * strokes made 0-0.4 m/s. */
+    float swim_gain;           /* hand speed multiplier (the paddles' size): 1.8 */
+    float swim_hand_drag;      /* per unit: push = swim_hand_drag x area x |w| w */
+    float swim_body_drag;      /* per unit: the body's quadratic drag */
+    float swim_linear_drag;    /* 1/s: the body's linear drag (slow drifts settle) */
+    float swim_reach_area;     /* 0..1: a hand moving towards the look (the reach back) */
+    float swim_idle_area;      /* 0..1: a hand held about still */
+    float swim_idle_speed;     /* units/s: below this a hand counts as still */
 
     int max_slide_iterations;
 } gtl_params;

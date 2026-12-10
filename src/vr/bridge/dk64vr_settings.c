@@ -63,7 +63,7 @@ static const sfvr_setting_key port_keys[] = {
 	{ "swim_accel", SFVR_SETTING_FLOAT, 1.17, 0.2, 4.0, NULL },
 	// Swimming: how much a hand's push depends on its palm meeting the water (0: not at all; 0.85:
 	// a hand moving edge-on pushes 15%), so the reach back doesn't undo the stroke.
-	{ "swim_palm", SFVR_SETTING_FLOAT, 0.85, 0.0, 1.0, NULL },
+	{ "swim_palm", SFVR_SETTING_FLOAT, 0.0, 0.0, 1.0, NULL },
 	{ "grip_walls", SFVR_SETTING_BOOL, 1.0, 0.0, 1.0, NULL },
 	// Release speed multiplier and cap (metres a second of world speed).
 	{ "jump_multiplier", SFVR_SETTING_FLOAT, 1.1, 0.5, 3.0, NULL },
@@ -94,7 +94,7 @@ static const sfvr_setting_key port_keys[] = {
 	{ "diag_climb", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
 	// Diagnostic: after diag_gorilla's rowing, breaststroke for this many seconds. 0 = off.
 	{ "diag_swim", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
-	{ "diag_swim_style", SFVR_SETTING_INT, 0.0, 0.0, 1.0, NULL },
+	{ "diag_swim_style", SFVR_SETTING_INT, 0.0, 0.0, 3.0, NULL },
 	// Diagnostic: after diag_gorilla's rowing, put the body by the nearest open barrel and move
 	// it in, for this many seconds (the log says whether the barrel took it). 0 = off.
 	{ "diag_barrel", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
@@ -126,7 +126,7 @@ static const sfvr_setting_key port_keys[] = {
 	// the runtime recommends), foveation off -> high, foveation_eye_tracked false -> true and
 	// snap_angle 30 -> 45, and
 	// added camera_smoothing.
-	{ "port_schema", SFVR_SETTING_INT, 5.0, 0.0, 100.0, NULL },
+	{ "port_schema", SFVR_SETTING_INT, 6.0, 0.0, 100.0, NULL },
 	// The game camera is the head origin, so its 30 Hz steps and sudden swings are felt directly.
 	// off: RT64's linear interpolation between game frames. low: a quadratic B-spline through the
 	// last three game frames (half a game frame later; velocity continuous). medium and high add
@@ -688,7 +688,7 @@ int dk64vr_settings_parse(dk64vr_settings_t *s, const char *text, size_t len) {
 	// Port schema migration (lesson 79): a file written before schema 2 that still holds an old
 	// default takes the new one; a value the user chose stays.
 	int schema_index = dk64vr_settings_index("port_schema");
-	if (len > 0 && schema_index >= 0 && (!p.seen[schema_index] || s->file_values[schema_index] < 5.0)) {
+	if (len > 0 && schema_index >= 0 && (!p.seen[schema_index] || s->file_values[schema_index] < 6.0)) {
 		const double from_schema = p.seen[schema_index] ? s->file_values[schema_index] : 1.0;
 		static const struct { const char *name; double from; double to; double schema; } moved[] = {
 			{ "world_scale", 25.0, 15.0, 2.0 },
@@ -701,6 +701,7 @@ int dk64vr_settings_parse(dk64vr_settings_t *s, const char *text, size_t len) {
 			{ "foveation", 0.0, 3.0, 5.0 },
 			{ "foveation_eye_tracked", 0.0, 1.0, 5.0 },
 			{ "snap_angle", 30.0, 45.0, 5.0 },
+			{ "swim_palm", 0.85, 0.0, 6.0 },
 		};
 		for (size_t m = 0; m < sizeof(moved) / sizeof(moved[0]); m++) {
 			int index = dk64vr_settings_index(moved[m].name);
@@ -714,7 +715,7 @@ int dk64vr_settings_parse(dk64vr_settings_t *s, const char *text, size_t len) {
 				}
 			}
 		}
-		s->file_values[schema_index] = 5.0;
+		s->file_values[schema_index] = 6.0;
 		p.repairs++;
 	}
 	if (s->file_version < SFVR_SETTINGS_SCHEMA) {

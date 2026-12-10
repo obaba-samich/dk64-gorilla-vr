@@ -76,7 +76,14 @@ void gtl_default_params(gtl_params *p) {
     p->buoyancy = 150.0f;
     p->swim_min_hand_speed = 1.0f * 15.0f;
     p->swim_palm = 0.0f;
-    p->water_gravity = 0.31f * 15.0f;
+    p->swim_gain = 1.8f;
+    p->swim_hand_drag = 1.2f / 15.0f;
+    p->swim_body_drag = 0.12f / 15.0f;
+    p->swim_linear_drag = 0.3f;
+    p->swim_reach_area = 0.05f;
+    p->swim_idle_area = 0.08f;
+    p->swim_idle_speed = 0.5f * 15.0f;
+    p->water_gravity = 0.0f;
 
     p->max_slide_iterations = 4;
 }
@@ -427,39 +434,52 @@ void gtl_step(gtl_state *s, const gtl_params *p, const gtl_world *w, const gtl_i
             s->hand[h].stroking = 0;
         }
     } else if (in->swim_by_velocity) {
-        /* Swimming by the controllers' velocity: either one moving fast enough pushes the body
-         * against their average, like a force on a 1 kg body; the water pulls it down slowly.
-         * Each hand pushes by how squarely its palm meets the water (swim_palm): with the same
-         * push both ways, a stroke and the reach back at the same speed cancelled out, so only a
-         * recovery slower than swim_min_hand_speed ever moved you (the user: swimming was bad). */
-        gtl_vec3 v0 = in->hand_enabled[0] ? in->hand_vel[0] : v3(0, 0, 0);
-        gtl_vec3 v1 = in->hand_enabled[1] ? in->hand_vel[1] : v3(0, 0, 0);
+        /* The paddle model (see swim_gain in gtl.h). Forces are accelerations of the body. */
+        gtl_vec3 force = v3(0, 0, 0);
+        float look_len = vlen(w, in->look);
+        float v_len;
         for (h = 0; h < 2; h++) {
+            gtl_vec3 u, wv;
+            float u_len, area, w_len;
             s->hand[h].stroking = 0;
-        }
-        if (vlen(w, v0) > p->swim_min_hand_speed || vlen(w, v1) > p->swim_min_hand_speed) {
-            gtl_vec3 avg;
-            for (h = 0; h < 2 && p->swim_palm > 0.0f; h++) {
-                gtl_vec3 *v = h ? &v1 : &v0;
-                float sp = vlen(w, *v), pl = vlen(w, in->hand_palm[h]);
-                if (sp > GTL_EPS && pl > GTL_EPS) {
-                    float c = vdot(*v, in->hand_palm[h]) / (sp * pl);
-                    c = (c < 0.0f) ? -c : c;
-                    *v = vmul(*v, 1.0f - p->swim_palm * (1.0f - c));
+            if (!in->hand_enabled[h]) {
+                continue;
+            }
+            u = vmul(in->hand_vel[h], p->swim_gain);
+            u_len = vlen(w, u);
+            if (u_len < p->swim_idle_speed * p->swim_gain) {
+                area = p->swim_idle_area;
+            } else {
+                /* towards the look: the reach back, streamlined; away from it: the pull */
+                float c = (look_len > GTL_EPS) ? vdot(u, in->look) / (u_len * look_len) : -1.0f;
+                float k = fclampf((c - 0.2f) / 0.4f, 0.0f, 1.0f);
+                area = 1.0f + (p->swim_reach_area - 1.0f) * k;
+                if (p->swim_palm > 0.0f) {
+                    float pl = vlen(w, in->hand_palm[h]);
+                    if (pl > GTL_EPS) {
+                        float cp = vdot(u, in->hand_palm[h]) / (u_len * pl);
+                        cp = (cp < 0.0f) ? -cp : cp;
+                        area *= 1.0f - p->swim_palm * (1.0f - cp);
+                    }
                 }
+                s->hand[h].stroking = (k < 0.5f);
             }
-            avg = vmul(vadd(v0, v1), 0.5f);
-            s->velocity = vsub(s->velocity, vmul(avg, p->swim_accel * dt));
+            /* the hand's speed through the water: the body's plus its own */
+            wv = vadd(s->velocity, u);
+            w_len = vlen(w, wv);
+            force = vsub(force, vmul(wv, p->swim_hand_drag * area * w_len));
         }
-        s->velocity = vadd(s->velocity, v3(0, (p->buoyancy - p->gravity - p->water_gravity) * dt, 0));
+        v_len = vlen(w, s->velocity);
+        force = vsub(force, vmul(s->velocity, p->swim_body_drag * v_len + p->swim_linear_drag));
+        force.y += p->buoyancy - p->gravity - p->water_gravity;
         {
-            float v = vlen(w, s->velocity);
-            float slow = p->swim_resistance * dt;
-            s->velocity = (v <= slow) ? v3(0, 0, 0) : vmul(s->velocity, (v - slow) / v);
-            v = vlen(w, s->velocity);
+            /* drag can't reverse the motion within a step (a big dt or a hard pull) */
+            gtl_vec3 nv = vadd(s->velocity, vmul(force, dt));
+            float v = vlen(w, nv);
             if (v > p->swim_max_speed && v > GTL_EPS) {
-                s->velocity = vmul(s->velocity, p->swim_max_speed / v);
+                nv = vmul(nv, p->swim_max_speed / v);
             }
+            s->velocity = nv;
         }
     } else {
         for (h = 0; h < 2; h++) {

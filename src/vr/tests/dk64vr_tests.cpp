@@ -470,11 +470,11 @@ static void testEyeNearSettings() {
     CHECK(text != nullptr);
     if (text) CHECK(dk64vr_settings_parse(&saved, text, length) == 0);
     CHECK_NEAR(saved.file_values[index], 0.12, 1e-6);
-    CHECK_NEAR(saved.file_values[dk64vr_settings_index("port_schema")], 5, 0);
+    CHECK_NEAR(saved.file_values[dk64vr_settings_index("port_schema")], 6, 0);
     std::free(text);
     dk64vr_settings_set(&s, "eye_near_m", -1); CHECK_NEAR(dk64vr_settings_get(&s, "eye_near_m"), 0, 0);
     dk64vr_settings_set(&s, "eye_near_m", 99); CHECK_NEAR(dk64vr_settings_get(&s, "eye_near_m"), 0.25, 0);
-    const char *fallback = "version=1\n[vr]\nport_schema=5\neye_near_m=0\nworld_scale=4\ncamera_closer=0.8\n";
+    const char *fallback = "version=1\n[vr]\nport_schema=6\neye_near_m=0\nworld_scale=4\ncamera_closer=0.8\n";
     // This sparse A/B config adds every missing registry key, without changing its four choices.
     CHECK(dk64vr_settings_parse(&saved, fallback, std::strlen(fallback)) == int(dk64vr_settings_count()) - 4);
     CHECK_NEAR(saved.file_values[index], 0, 0);
@@ -702,7 +702,7 @@ static void testSettings() {
     CHECK_NEAR(dk64vr_settings_get(&s, "refresh_rate"), 72.0, 0.0);
     CHECK_NEAR(dk64vr_settings_get(&s, "resolution_scale"), DK64VR_RESOLUTION_AUTO, 0.0);
     CHECK_NEAR(dk64vr_settings_get(&s, "camera_smoothing"), 2.0, 0.0);
-    CHECK_NEAR(dk64vr_settings_get(&s, "port_schema"), 5.0, 0.0);
+    CHECK_NEAR(dk64vr_settings_get(&s, "port_schema"), 6.0, 0.0);
     CHECK_NEAR(dk64vr_settings_get(&s, "world_scale"), 15.0, 0.0);
     CHECK_NEAR(dk64vr_settings_get(&s, "hud_distance"), 1.5, 1e-9);
     CHECK_NEAR(dk64vr_settings_get(&s, "turn_mode"), 0.0, 0.0);
@@ -788,7 +788,7 @@ static void testSettings() {
     CHECK_NEAR(s.file_values[dk64vr_settings_index("world_scale")], 15.0, 0.0);
     CHECK_NEAR(s.file_values[dk64vr_settings_index("resolution_scale")], DK64VR_RESOLUTION_AUTO, 0.0);
     CHECK_NEAR(s.file_values[dk64vr_settings_index("refresh_rate")], 90.0, 0.0);
-    CHECK_NEAR(s.file_values[dk64vr_settings_index("port_schema")], 5.0, 0.0);
+    CHECK_NEAR(s.file_values[dk64vr_settings_index("port_schema")], 6.0, 0.0);
     // A schema-3 file still at the old default 1.0 moves on to auto; one the user set to 0.75 stays.
     const char *schema3 =
         "version = 1\n"
@@ -806,7 +806,17 @@ static void testSettings() {
         "resolution_scale = 1.25\n";
     CHECK(dk64vr_settings_parse(&s, schema4Old, std::strlen(schema4Old)) > 0);
     CHECK_NEAR(s.file_values[dk64vr_settings_index("resolution_scale")], DK64VR_RESOLUTION_AUTO, 0.0);
-    CHECK_NEAR(s.file_values[dk64vr_settings_index("port_schema")], 5.0, 0.0);
+    CHECK_NEAR(s.file_values[dk64vr_settings_index("port_schema")], 6.0, 0.0);
+    {
+        // schema 6 (D54): swim_palm's old default 0.85 goes to 0 (a controller's side axis isn't
+        // the palm in a normal grip); a value the user chose stays
+        const char *palm = "version = 1\n[vr]\nport_schema = 5\nswim_palm = 0.85\n";
+        const char *mine = "version = 1\n[vr]\nport_schema = 5\nswim_palm = 0.6\n";
+        CHECK(dk64vr_settings_parse(&s, palm, std::strlen(palm)) > 0);
+        CHECK_NEAR(s.file_values[dk64vr_settings_index("swim_palm")], 0.0, 1e-9);
+        CHECK(dk64vr_settings_parse(&s, mine, std::strlen(mine)) > 0);
+        CHECK_NEAR(s.file_values[dk64vr_settings_index("swim_palm")], 0.6, 1e-6);
+    }
     const char *schema4Chosen =
         "version = 1\n"
         "[vr]\n"
@@ -974,7 +984,7 @@ static void testFoveation() {
     dk64vr_settings_t roundTrip = {};
     dk64vr_settings_defaults(&roundTrip);
     CHECK(dk64vr_settings_parse(&roundTrip, formatted, length) == 0);
-    CHECK_NEAR(roundTrip.file_values[dk64vr_settings_index("port_schema")], 5, 0);  // migrated; 0.75 kept
+    CHECK_NEAR(roundTrip.file_values[dk64vr_settings_index("port_schema")], 6, 0);  // migrated; 0.75 kept
     CHECK_NEAR(roundTrip.file_values[dk64vr_settings_index("resolution_scale")], 0.75, 1e-9);
     CHECK_NEAR(roundTrip.file_values[dk64vr_settings_index("dump_foveation")], 1, 0);
     CHECK_NEAR(roundTrip.file_values[dk64vr_settings_index("foveation_eye_tracked")], 1, 0);
@@ -2078,7 +2088,7 @@ static void testCameraOriginSettings() {
     CHECK_NEAR(dk64vr_settings_get(&s, "camera_lower"), -0.5, 0);
     CHECK_NEAR(dk64vr_settings_get(&s, "camera_closer"), -0.3, 1e-6);
     CHECK_NEAR(dk64vr_settings_dk_height(&s), 3.15, 1e-9);
-    CHECK_NEAR(dk64vr_settings_get(&s, "port_schema"), 5, 0); // additive keys: no default migration
+    CHECK_NEAR(dk64vr_settings_get(&s, "port_schema"), 6, 0); // additive keys: no default migration
     size_t length;
     char *formatted = dk64vr_settings_format(&s, &length);
     CHECK(formatted != nullptr);

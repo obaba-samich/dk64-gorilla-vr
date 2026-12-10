@@ -3137,6 +3137,52 @@ private:
                     h.hand_palm[i][1] = 0.0f;
                     h.hand_palm[i][2] = pulling ? 1.0f : 0.0f;
                 }
+                // diag_swim_style 2 and 3 (D54), controllers held normally (the side axis level,
+                // no palm turned to the water), grips open: 2 a breaststroke sweeping out and
+                // back 0.45 s, in and forward 0.55 s, a 0.3 s glide; 3 a doggy paddle, each hand
+                // down and back 0.4 s, up and forward 0.4 s, half a cycle apart
+                const int style = int(setting("diag_swim_style"));
+                // (the simulator's head bobs; hands placed from it bobbed with it and that
+                // read as strokes up and down, so these strokes hang off where it began)
+                if (!diagSwimBaseSet) {
+                    diagSwimBaseSet = true;
+                    diagSwimBase = { h.head[0], h.head[1], h.head[2] };
+                }
+                if ((style == 2) || (style == 3)) {
+                    auto lerp = [](float a, float b, float u) { return a + (b - a) * std::clamp(u, 0.0f, 1.0f); };
+                    for (int i = 0; i < 2; i++) {
+                        const float side = (i == 0) ? -1.0f : 1.0f;
+                        float x, y, z;
+                        if (style == 2) {
+                            const float q = float(std::fmod(t, 1.3));
+                            if (q < 0.45f) {
+                                const float u = q / 0.45f;
+                                x = lerp(0.15f, 0.45f, u); z = lerp(-0.55f, 0.0f, u); y = -0.3f;
+                            } else if (q < 1.0f) {
+                                const float u = (q - 0.45f) / 0.55f;
+                                x = lerp(0.45f, 0.12f, u); z = lerp(0.0f, -0.55f, u); y = -0.3f + 0.1f * std::sin(u * 3.1415926f);
+                            } else {
+                                x = 0.15f; z = -0.55f; y = -0.3f;
+                            }
+                        } else {
+                            const float q = float(std::fmod(t / 0.8 + (i == 0 ? 0.0 : 0.5), 1.0));
+                            if (q < 0.5f) {
+                                const float u = q / 0.5f;
+                                x = 0.25f; y = lerp(-0.2f, -0.5f, u); z = lerp(-0.5f, -0.1f, u);
+                            } else {
+                                const float u = (q - 0.5f) / 0.5f;
+                                x = 0.25f; y = lerp(-0.5f, -0.2f, u); z = lerp(-0.1f, -0.5f, u);
+                            }
+                        }
+                        h.hand[i][0] = diagSwimBase.x + side * x;
+                        h.hand[i][1] = diagSwimBase.y + y;
+                        h.hand[i][2] = diagSwimBase.z + z;
+                        h.grip[i] = 0.0f;
+                        h.hand_palm[i][0] = 1.0f;
+                        h.hand_palm[i][1] = 0.0f;
+                        h.hand_palm[i][2] = 0.0f;
+                    }
+                }
                 h.valid = 1;
                 h.diag_climb = 2;   // the game side: find water and drop in
                 diagClimb = true;   // keep the scripted grips
@@ -5002,6 +5048,8 @@ private:
     Pose cinemaScreen;
     Pose cinemaHudPose;
     bool pauseOverlay = false;    // the pause menu floating over the held world
+    bool diagSwimBaseSet = false; // diag_swim styles 2 and 3: where the strokes hang off
+    Vec3 diagSwimBase {};
     bool steepShot = false;       // an immersive cutscene's shot looks steeply up or down (logged)
     double steepShotSinceS = 0.0;
     Pose pauseHudPose;

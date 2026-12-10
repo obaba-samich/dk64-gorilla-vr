@@ -639,84 +639,93 @@ static void test_smooth_turn_holds_the_hand(void) {
     CHECK(r.launches == 0, "turning threw the body");
 }
 
+static void swim_rig(rig *r) {
+    rig_init(r, V(-4, -2, 6), V(4, -2, 6));
+    r->in.mode = GTL_MODE_WATER;
+    r->in.external_flight = 0;
+    r->in.swim_by_velocity = 1;
+    r->in.look = V(0, 0, 1);              /* facing +z: pulling back is -z */
+    r->p.gravity = r->p.buoyancy = 0.0f;
+    rig_start(r, V(0, 50, 0));
+}
+
 static void test_swim_by_velocity(void) {
-    /* both controllers pulled back at 2 m/s for half a second: the body goes forward; slow hands
-     * (under 1 m/s) don't push, and the water sinks you slowly */
+    /* the paddle model (D54): both hands pulled back at 2 m/s for half a second swim you forward
+     * at a person's speed; held still you glide to a stop, never backwards, never sinking */
     rig r;
-    float vz;
-    rig_init(&r, V(-4, -2, 6), V(4, -2, 6));
-    r.in.mode = GTL_MODE_WATER;
-    r.in.external_flight = 0;
-    r.in.swim_by_velocity = 1;
-    r.p.gravity = 0.0f;
-    r.p.buoyancy = 0.0f;
-    rig_start(&r, V(0, 50, 0));
+    float vz, before;
+    swim_rig(&r);
     r.in.hand_vel[0] = r.in.hand_vel[1] = V(0, 0, -2.0f * 15.0f);
     rig_step(&r, 45, Z3, Z3, Z3);
     vz = r.s.velocity.z;
-    CHECK(vz > 0.95f * 15.0f && vz < 1.2f * 15.0f, "half a second of 2 m/s strokes at strength 1.17: vz %f (about 1.07 m/s)", vz / 15.0f);
-    r.in.hand_vel[0] = r.in.hand_vel[1] = V(0, 0, -0.8f * 15.0f);
-    rig_step(&r, 45, Z3, Z3, Z3);
-    CHECK(r.s.velocity.z < vz, "slow hands still pushed: %f then %f", vz, r.s.velocity.z);
-    CHECK(r.s.velocity.y < 0.0f, "the water should sink you slowly: vy %f", r.s.velocity.y);
-    /* one hand alone gives half the push */
-    rig_init(&r, V(-4, -2, 6), V(4, -2, 6));
-    r.in.mode = GTL_MODE_WATER;
-    r.in.external_flight = 0;
-    r.in.swim_by_velocity = 1;
-    r.p.gravity = r.p.buoyancy = r.p.water_gravity = 0.0f;
-    rig_start(&r, V(0, 50, 0));
-    r.in.hand_vel[0] = V(0, 0, -2.0f * 15.0f);
-    rig_step(&r, 45, Z3, Z3, Z3);
-    CHECK(fabsf(r.s.velocity.z - 0.5f * vz) < 0.15f * 15.0f, "one hand: vz %f, both %f", r.s.velocity.z, vz);
+    CHECK(vz > 1.0f * 15.0f && vz < 3.2f * 15.0f, "half a second of 2 m/s pulls: vz %f m/s (1-3.2)", vz / 15.0f);
+    r.in.hand_vel[0] = r.in.hand_vel[1] = Z3;
+    rig_step(&r, 90, Z3, Z3, Z3);
+    CHECK(r.s.velocity.z < 0.6f * vz && r.s.velocity.z > 0.0f, "a glide: %f m/s a second after %f", r.s.velocity.z / 15.0f, vz / 15.0f);
+    CHECK(fabsf(r.s.velocity.y) < 0.01f, "the water sank or lifted you: vy %f", r.s.velocity.y);
+    before = r.s.velocity.z;
+    r.in.hand_vel[0] = r.in.hand_vel[1] = V(0, 0, -0.3f * 15.0f);
+    rig_step(&r, 30, Z3, Z3, Z3);
+    CHECK(r.s.velocity.z <= before + 0.05f * 15.0f, "hands drifting slowly pushed: %f then %f", before, r.s.velocity.z);
+    /* one hand alone gives less than two, but a real push */
+    {
+        rig r1;
+        swim_rig(&r1);
+        r1.in.hand_vel[0] = V(0, 0, -2.0f * 15.0f);
+        rig_step(&r1, 45, Z3, Z3, Z3);
+        CHECK(r1.s.velocity.z > 0.4f * vz && r1.s.velocity.z < 0.9f * vz, "one hand: vz %f, both %f", r1.s.velocity.z, vz);
+    }
+    /* pushing the water down lifts you, up sinks you */
+    {
+        rig ru;
+        swim_rig(&ru);
+        ru.in.hand_vel[0] = ru.in.hand_vel[1] = V(0, -2.0f * 15.0f, 0);
+        rig_step(&ru, 20, Z3, Z3, Z3);
+        CHECK(ru.s.velocity.y > 0.5f * 15.0f, "pushing down should lift: vy %f m/s", ru.s.velocity.y / 15.0f);
+    }
     /* never over the cap */
     r.in.hand_vel[0] = r.in.hand_vel[1] = V(0, -40.0f * 15.0f, -40.0f * 15.0f);
     rig_step(&r, 90, Z3, Z3, Z3);
     CHECK(vlen_test(r.s.velocity) <= r.p.swim_max_speed + 0.01f, "over the cap: %f", vlen_test(r.s.velocity));
 }
 
-static void test_swim_palms(void) {
-    /* a stroke as a person makes it: pull back 0.4 s at 1.5 m/s, palms facing back, then reach
-     * forward as fast, palms edge-on. Without the palms the two cancel; with them you go forward. */
-    float vz[2];
-    int k;
-    for (k = 0; k < 2; k++) {
-        rig r;
-        int c;
-        rig_init(&r, V(-4, -2, 6), V(4, -2, 6));
-        r.in.mode = GTL_MODE_WATER;
-        r.in.external_flight = 0;
-        r.in.swim_by_velocity = 1;
-        r.p.gravity = r.p.buoyancy = r.p.water_gravity = 0.0f;
-        r.p.swim_palm = k ? 0.85f : 0.0f;
-        rig_start(&r, V(0, 50, 0));
-        for (c = 0; c < 4; c++) {
-            r.in.hand_vel[0] = r.in.hand_vel[1] = V(0, 0, 1.5f * 15.0f);    /* pulling back (+z) */
-            r.in.hand_palm[0] = r.in.hand_palm[1] = V(0, 0, 1);
-            rig_step(&r, 36, Z3, Z3, Z3);
-            r.in.hand_vel[0] = r.in.hand_vel[1] = V(0, 0, -1.5f * 15.0f);   /* reaching forward */
-            r.in.hand_palm[0] = V(1, 0, 0);
-            r.in.hand_palm[1] = V(-1, 0, 0);
-            rig_step(&r, 36, Z3, Z3, Z3);
+/* One stroke pattern, as a person moves (m/s, relative to the body; -z is back, +z forward
+ * where you look): `pull` back for tp seconds, `reach` forward for tr, still for tg. Each hand
+ * starts `lag` of a cycle later (0: together). Returns the average speed forward over 8 s. */
+static float swim_pattern(float pull, float tp, float reach, float tr, float tg, float lag, float side) {
+    rig r;
+    int f;
+    const float dt = 1.0f / 90.0f, per = tp + tr + tg;
+    float z0;
+    swim_rig(&r);
+    z0 = r.s.body.z;
+    for (f = 0; f < 8 * 90; f++) {
+        int h;
+        for (h = 0; h < 2; h++) {
+            float t = fmodf(f * dt + (h ? lag * per : 0.0f), per);
+            float vzh = (t < tp) ? -pull : ((t < tp + tr) ? reach : 0.0f);
+            /* a breaststroke sweeps out on the pull and in on the reach */
+            float vx = (t < tp) ? side * pull * (h ? 1.0f : -1.0f) : ((t < tp + tr) ? -side * reach * (h ? 1.0f : -1.0f) : 0.0f);
+            r.in.hand_vel[h] = V(vx * 15.0f, 0, vzh * 15.0f);
         }
-        vz[k] = r.s.velocity.z;
+        rig_step(&r, 1, Z3, Z3, Z3);
     }
-    CHECK(vz[0] > -0.3f * 15.0f, "no palms: an even stroke and reach cancel (you even drift back), vz %f m/s", vz[0] / 15.0f);
-    CHECK(vz[1] < -1.5f * 15.0f, "palms: four strokes should swim forward (-z) over 1.5 m/s, vz %f m/s", vz[1] / 15.0f);
-    {
-        /* a hand with no known palm pushes fully, as before */
-        rig r;
-        rig_init(&r, V(-4, -2, 6), V(4, -2, 6));
-        r.in.mode = GTL_MODE_WATER;
-        r.in.external_flight = 0;
-        r.in.swim_by_velocity = 1;
-        r.p.gravity = r.p.buoyancy = r.p.water_gravity = 0.0f;
-        r.p.swim_palm = 0.85f;
-        rig_start(&r, V(0, 50, 0));
-        r.in.hand_vel[0] = r.in.hand_vel[1] = V(0, 0, -2.0f * 15.0f);
-        rig_step(&r, 45, Z3, Z3, Z3);
-        CHECK(r.s.velocity.z > 0.95f * 15.0f, "unknown palms should push fully: vz %f", r.s.velocity.z / 15.0f);
-    }
+    return (r.s.body.z - z0) / 15.0f / 8.0f;
+}
+
+static void test_swim_strokes(void) {
+    /* Round 3's lesson: test strokes as people make them. Controllers held normally (no palm
+     * turned to the water), the reach back as fast as the pull or nearly. */
+    float breast = swim_pattern(2.0f, 0.4f, 1.2f, 0.6f, 0.4f, 0.0f, 0.5f);
+    float breast_fast = swim_pattern(3.0f, 0.3f, 1.5f, 0.4f, 0.2f, 0.0f, 0.5f);
+    float same = swim_pattern(1.5f, 0.5f, 1.5f, 0.5f, 0.0f, 0.0f, 0.0f);
+    float doggy = swim_pattern(1.5f, 0.4f, 1.5f, 0.4f, 0.0f, 0.5f, 0.0f);
+    float wiggle = swim_pattern(0.3f, 0.15f, 0.3f, 0.15f, 0.0f, 0.0f, 0.0f);
+    CHECK(breast > 1.0f && breast < 3.0f, "breaststroke: %f m/s on average (1-3)", breast);
+    CHECK(breast_fast > breast, "a faster stroke should go faster: %f vs %f", breast_fast, breast);
+    CHECK(same > 0.6f, "a reach as fast as the pull still swims: %f m/s", same);
+    CHECK(doggy > 0.6f, "doggy paddle: %f m/s", doggy);
+    CHECK(wiggle < 0.4f && wiggle > -0.05f, "small wiggles barely move you: %f m/s", wiggle);
 }
 
 static void test_water_stroke_ends_out_of_water(void) {
@@ -899,7 +908,7 @@ int main(void) {
         { "external flight", test_external_flight },
         { "history after a reset", test_history_after_reset },
         { "swimming by the controllers' velocity", test_swim_by_velocity },
-        { "swimming with the palms", test_swim_palms },
+        { "swimming strokes as people make them", test_swim_strokes },
         { "a turn keeps the flight speed", test_turn_keeps_flight_speed },
         { "a smooth turn keeps the strokes", test_smooth_turn_keeps_stroking },
         { "a smooth turn holds the hand", test_smooth_turn_holds_the_hand },
