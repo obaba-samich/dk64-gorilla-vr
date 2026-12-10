@@ -724,6 +724,10 @@ static void vr_diag_wall(Actor *player, u8 st) {
                     player->y_position = fy;
                     yaw = vr_atan2(-wn[0], -wn[2]);
                     player->y_rotation = vr_heading_to_game(yaw);
+                    // the body's heading too, with the head looking at the wall: post_frame sets
+                    // the Kong's rotation from it, which the re-seat then kept (D49), so the
+                    // Kong faced wherever it had before (30-150 degrees off in the Treehouse)
+                    vr_yaw = yaw - vr_hands.head_yaw;
                     vr_initialised = 0;
                     start_y = player->y_position;
                     start[0] = sx; start[1] = fy + 20.0f; start[2] = sz;
@@ -751,6 +755,7 @@ static void vr_diag_wall(Actor *player, u8 st) {
         player->z_position = start[2];
         player->y_position = start[1] - 20.0f;
         player->y_rotation = vr_heading_to_game(vr_atan2(-wn[0], -wn[2]));
+        vr_yaw = vr_atan2(-wn[0], -wn[2]) - vr_hands.head_yaw;   // (as above)
         vr_initialised = 0;
         start_y = player->y_position;
         max_up = 0.0f;
