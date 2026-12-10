@@ -317,6 +317,46 @@ static void test_climb_pull(void) {
     CHECK(!r.out.stick_valid, "stick without a grip");
 }
 
+static void test_climbing_fires_nothing(void) {
+    /* D54: hand over hand up a trunk: a grip by the hip, fast swings, ducking the head between
+     * holds. None of it is a gun, punch, orange, slam or crouch, during the climb or just after */
+    rig r;
+    int i;
+    rig_init(&r);
+    r.in.climbing = 1;
+    for (i = 0; i < 60; i++) {
+        int h = (i / 10) & 1;
+        set_hand(&r, h, h ? 0.22f : -0.22f, -0.6f + 0.08f * (i % 10), -0.25f);
+        set_hand(&r, !h, !h ? 0.22f : -0.22f, 0.2f, -0.3f);
+        r.in.grip[h] = 1.0f;
+        r.in.grip[!h] = 0.0f;
+        set_vel(&r, !h, 0.0f, 3.0f, -3.5f);
+        set_vel(&r, h, 0.0f, -1.5f, 0.0f);
+        r.in.head[1] = (i % 20 < 10) ? -0.55f : 0.0f;
+        rig_run(&r, 1);
+    }
+    r.in.climbing = 0;          /* let go at the top: the quick release isn't a gesture either */
+    r.in.grip[0] = r.in.grip[1] = 0.0f;
+    set_vel(&r, 0, 0.0f, 0.5f, -3.5f);
+    set_vel(&r, 1, 0.0f, 0.5f, -3.5f);
+    rig_run(&r, 3);
+    CHECK(!(r.events & (GST_EV_GUN | GST_EV_PUNCH | GST_EV_SPECIAL | GST_EV_ORANGE | GST_EV_SLAM | GST_EV_INSTRUMENT)),
+          "gestures fired while climbing: %x", r.events);
+    CHECK(!(r.seen_hold & (GST_N64_Z | GST_N64_B)), "held %x while climbing", r.seen_hold);
+    /* and they come back after */
+    set_vel(&r, 0, 0, 0, 0);
+    set_vel(&r, 1, 0, 0, 0);
+    rig_run(&r, 30);
+    r.events = 0;
+    set_hand(&r, 1, 0.2f, -0.3f, 0.3f);
+    rig_run(&r, 1);
+    set_vel(&r, 1, 0.0f, 0.2f, -3.5f);
+    rig_run(&r, 1);
+    set_vel(&r, 1, 0, 0, 0);
+    rig_run(&r, 8);
+    CHECK(r.events & GST_EV_PUNCH, "no punch after the climb");
+}
+
 static void test_left_handed(void) {
     rig r;
     rig_init(&r);
@@ -427,6 +467,7 @@ int main(void) {
     test_twirl_in_air();
     test_duck_crouch();
     test_climb_pull();
+    test_climbing_fires_nothing();
     test_left_handed();
     test_stick_actions();
     test_stick_flick_fires_once();

@@ -172,10 +172,25 @@ void gst_step_frame(gst_state *s, const gst_params *p, const gst_input *in, gst_
         s->standing_y -= 0.03f * in->dt;
     }
 
-    if (!in->no_motion) {
+    /* Climbing (a grip on a tree, a wall, a vine) and half a second after: no hand gestures. The
+       pull ends with the grip closed at the hip (the gun, the orange), and the reach for the next
+       hold is a fast open hand forward (a punch; two at once the Kong's special): round 4's climb
+       test threw oranges, punched and drew the gun instead of climbing. */
+    if (in->climbing) {
+        s->climb_t = 0.5f;
+    } else if (s->climb_t > 0.0f) {
+        s->climb_t -= in->dt;
+    }
+    if (s->climb_t > 0.0f) {
+        s->orange_held = 0;
+        s->instrument_frames = 0;
+        s->punch_wait[0] = s->punch_wait[1] = 0;
+    }
+
+    if (!in->no_motion && s->climb_t <= 0.0f) {
         if (!gst_busy(s)) {
             /* Simian Slam: both hands down hard while in the air */
-            if (in->airborne && !in->in_water && gst_ready(s, GST_EV_SLAM)
+            if (in->airborne && !in->in_water && !in->climbing && gst_ready(s, GST_EV_SLAM)
                 && lv[0][1] < -p->slam_speed && lv[1][1] < -p->slam_speed) {
                 gst_tap(s, GST_N64_Z, 2);
                 gst_cool(s, GST_EV_SLAM, 0.6f);
@@ -186,7 +201,7 @@ void gst_step_frame(gst_state *s, const gst_params *p, const gst_input *in, gst_
         /* Gun: dominant hand closes at the hip. Again to put it away. */
         h = p->dominant ? 1 : 0;
         other = 1 - h;
-        if (!gst_busy(s) && !in->airborne && grip_down[h] && gst_at_hip(lp[h], h) && gst_ready(s, GST_EV_GUN)) {
+        if (!gst_busy(s) && !in->airborne && !in->climbing && !in->touching[h] && grip_down[h] && gst_at_hip(lp[h], h) && gst_ready(s, GST_EV_GUN)) {
             gst_combo(s, GST_N64_CL);
             gst_cool(s, GST_EV_GUN, 0.5f);
             out->events |= GST_EV_GUN;
@@ -330,7 +345,7 @@ void gst_step_frame(gst_state *s, const gst_params *p, const gst_input *in, gst_
         out->events |= GST_EV_TWIRL;
     }
     /* ducking to reach the ground while rowing is not a crouch: only with both hands free */
-    if (!in->no_motion && p->crouch_by_ducking && !in->airborne && !in->in_water && !in->touching[0] && !in->touching[1]
+    if (!in->no_motion && p->crouch_by_ducking && !in->airborne && !in->in_water && s->climb_t <= 0.0f && !in->touching[0] && !in->touching[1]
         && in->head[1] < s->standing_y - p->duck_depth) {
         hold |= GST_N64_Z;
         out->events |= GST_EV_CROUCH;

@@ -84,6 +84,10 @@ typedef struct gst_input {
                                   right one turns instead) */
     int stick_swaps_kong;      /* Tag Anywhere has left / right: only up / down act */
     int no_motion;             /* ability gestures off: only the stick actions */
+    int climbing;              /* a grip holds on to something (a tree, a ladder, a vine) or is
+                                  on one: a grip closing at the hip is a pull, not the gun, and
+                                  ducking under it isn't a crouch (round 4: climbing drew the gun
+                                  and held Z, which crouched and blocked the grips) */
     float dt;
 } gst_input;
 
@@ -118,6 +122,7 @@ typedef struct gst_state {
     float recent_vel[2][4][3];  /* last few frames of hand velocity, for throws */
     int recent_pos;
     int stick_dir;             /* the flick being held (1 up, 2 down, 3 left, 4 right), 0 = centred */
+    float climb_t;             /* seconds the hand gestures stay off after climbing */
 } gst_state;
 
 void gst_default_params(gst_params *p);

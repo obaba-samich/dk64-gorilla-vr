@@ -568,6 +568,8 @@ static s32 vr_hang_frames;         // frames off the ground with no vertical spe
 static f32 vr_pre_pos[3];          // the Kong before this frame's game update (vr_undo_game_grab)
 static s32 vr_pre_state = -1;
 static s32 vr_grab_undone;         // game grabs undone (logged now and then)
+static s32 vr_grip_on_last;        // last frame a closed grip was on a climbable (no gun gesture)
+static s32 vr_game_grab_state(s32 st);
 static s32 vr_air_frames;          // frames off the ground with no hand on anything
 static f32 vr_last_head[3];        // last frame's tracked head, to spot recentres
 static s32 vr_surface_swim;        // swimming at the surface: paddle flat
@@ -1008,6 +1010,8 @@ static void vr_gorilla_gestures(Actor *player, const gtl_input *loco_in, f32 dt)
     g.gun_out = vr_gun_drawn(player);
     // gestures off still leaves the stick actions
     g.no_motion = !vr_hands.gestures;
+    g.climbing = vr_grip_climbing || vr_grip_on_last || vr_vine_held || vr_game_grab_state(player->control_state)
+        || player->control_state == 87 || player->control_state == 88 || player->control_state == 99;
     // right-stick flicks: gun, orange, instrument, Kong special. Not while the left stick moves
     // you (stick_move), steers a long fall or climbs: then the right stick turns as usual. While
     // they're on, the host moves turning and C-up / C-down to the left stick.
@@ -2181,6 +2185,7 @@ void vr_gorilla_pre_frame(void) {
             near = 0;   // a vine: the game swings you (see above)
         }
         s32 on[2] = { 0, 0 };   // this hand's grip is on a climbable
+        vr_grip_on_last = 0;
         if (!vr_scripted && (g0 || g1)) {
             // a hand closing on a tree, pole or ladder holds, whenever (Gorilla Tag: grab and
             // climb). The game's own list of climbables first, then trunks it latched onto.
@@ -2217,6 +2222,7 @@ void vr_gorilla_pre_frame(void) {
                     }
                 }
             }
+            vr_grip_on_last = on[0] || on[1];
             if (!near && !vr_grip_climbing && (vr_frame % 15) == 0) {
                 recomp_printf("[vr-loco] grip: nearest climbable %.0f units (%d in map), known trunk %.0f%s\n",
                     cbest, ncl, vr_sqrt(best), (on[0] || on[1]) ? " (holds)" : "");
