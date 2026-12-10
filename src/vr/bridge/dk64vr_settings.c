@@ -174,6 +174,9 @@ static const sfvr_setting_key port_keys[] = {
 	// The pause menu floating over the 3D world (its last frame held around you; DK64 draws no
 	// world while paused). Off: the held world dimmed, with the flat panel in front.
 	{ "pause_overlay", SFVR_SETTING_BOOL, 1.0, 0.0, 1.0, NULL },
+	// The world behind the floating pause menu stays live 3D: the game's last world frame is
+	// drawn again for your eyes every headset frame (it's paused, so nothing moves but you).
+	{ "pause_live", SFVR_SETTING_BOOL, 1.0, 0.0, 1.0, NULL },
 	// Immersive cutscenes: a shot looking steeply up or down (over 28 degrees) plays on the cinema
 	// screen, since levelling it (level_pitch) would aim you away from its subject.
 	{ "cutscene_pitch", SFVR_SETTING_BOOL, 1.0, 0.0, 1.0, NULL },
@@ -229,6 +232,8 @@ static const sfvr_setting_key port_keys[] = {
 	// Diagnostic: press Start for 0.2 s this many seconds after the session starts (the game's
 	// pause menu). 0 = off.
 	{ "diag_start_at", SFVR_SETTING_FLOAT, 0.0, 0.0, 3600.0, NULL },
+	// Diagnostic: Start pressed again this many seconds after diag_start_at (closes the pause). 0 = off.
+	{ "diag_start_again", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
 	// Diagnostic: show the game's HUD counters every N seconds of stereo play. 0 = off.
 	{ "diag_hud_seconds", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
 	// Diagnostic: a snap turn to the right every N seconds of stereo play, with the camera

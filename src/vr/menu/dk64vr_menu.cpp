@@ -304,6 +304,8 @@ std::vector<Row> buildRows() {
           "Immersive cutscenes keep the game camera's up and down tilt, so a shot looking down at the island or up at a tower shows it as framed, in 3D. Off: levelled at the horizon.", W::Immersive, false, Virt::None, nullptr },
         { "pause_overlay", "pause_overlay", H, "Pause menu over the world", K::Toggle, {}, 0, 0, 0, F::None,
           "The pause menu floats in front of the 3D world, held around you as it was when you paused. Off: the flat panel in front of the dimmed world.", W::Always, false, Virt::None, nullptr },
+        { "pause_live", "pause_live", H, "Look around while paused", K::Toggle, {}, 0, 0, 0, F::None,
+          "While paused, the world stays 3D as you move your head (drawn again from your eyes every frame; nothing in it moves). Off: the last picture is held still.", W::Always, false, Virt::None, nullptr },
         { "cinema_distance", "cinema_distance", H, "Cinema distance", K::Slider, {}, 1.5, 10, 0.1, F::Metres,
           "How far away the cinema screen sits.", W::Cinema, false, Virt::None, nullptr },
         { "cinema_width", "cinema_width", H, "Cinema width", K::Slider, {}, 1, 10, 0.1, F::Metres,

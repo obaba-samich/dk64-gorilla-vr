@@ -1,0 +1,286 @@
+--- a/src/hle/rt64_vr.h
++++ b/src/hle/rt64_vr.h
+@@ -33,11 +33,19 @@
+         uint32_t eyeHeight = 0;
+         // Height of the flat output in pixels (the panel); 0 keeps RT64's own resolution.
+         uint32_t flatHeight = 0;
++        // Stereo: the eye passes draw the last game frame that drew a world (cameraCalls at least
++        // kVrWorldCalls) again, from this frame's eyes, instead of the newest game frame; the
++        // newest still gives the HUD. For a game that stops drawing its world while paused.
++        bool holdWorld = false;
+     };
+ 
++    // Game calls under the camera that make a game frame a world frame (holdWorld).
++    constexpr uint32_t kVrWorldCalls = 24;
++
+     struct VrWorkloadInfo {
+         uint32_t viOriginalRate = 0;
+         uint32_t cameraProjections = 0;  // perspective projections taken as the game camera
++        uint32_t cameraCalls = 0;        // game calls under those projections (holdWorld)
+         bool cameraFromGroup = false;    // found through the camera's matrix groups
+         uint32_t mainColorAddress = 0;
+         uint32_t viWidth = 0;
+--- a/src/hle/rt64_workload_queue.h
++++ b/src/hle/rt64_workload_queue.h
+@@ -28,7 +28,9 @@
+ #   include "rt64_vr_hud.h"
+ #endif
+ 
+-#define WORKLOAD_QUEUE_SIZE 4
++// One more than RT64's 4: VR holdWorld keeps one slot out of the ring, and the writer needs the
++// other 4 (the held pair, the one it writes and one finished between them) not to stall.
++#define WORKLOAD_QUEUE_SIZE 5
+ 
+ namespace RT64 {
+     struct PresentQueue;
+@@ -70,6 +72,12 @@
+         int threadCursor;
+         int writeCursor;
+         int barrierCursor;
++        // The slot written after each slot, and the last one completed: the writer skips the
++        // slot the VR loop keeps (vrWorldCursor), so the order isn't always +1.
++        std::array<int, WORKLOAD_QUEUE_SIZE> nextCursor;
++        int lastWrittenCursor;
++        // VR: the slot of the last game frame that drew a world, never overwritten (holdWorld).
++        int vrWorldCursor = -1;
+         std::mutex cursorMutex;
+         std::condition_variable cursorCondition;
+         uint64_t workloadId;
+@@ -105,6 +113,16 @@
+         std::array<GameFrame, 2> gameFrames;
+         uint32_t prevFrameIndex = uint32_t(gameFrames.size()) - 1;
+         uint32_t curFrameIndex = 0;
++        // VR holdWorld: the kept world frame, matched against itself (no motion) when first drawn.
++        GameFrame vrWorldFrame;
++        int vrWorldFrameFor = -1;
++        RenderTargetKey vrWorldTargetKey;
++        int32_t vrWorldFbPairIndex = -1;
++        float vrWorldDeltaMs = 1.0f / 30.0f;
++        bool vrWorldVelocityUsed = false;
++        bool vrWorldTileInterpolation = false;
++        bool vrWorldLookAtInterpolation = false;
++        bool vrHoldingWorld = false;
+ 
+ #   if RT64_VR
+         // VR host (rt64_vr.h). When one is set at setup, the workload thread runs renderThreadLoopVR.
+--- a/src/hle/rt64_workload_queue.cpp
++++ b/src/hle/rt64_workload_queue.cpp
+@@ -50,12 +50,26 @@
+         threadCursor = 0;
+         writeCursor = 0;
+         barrierCursor = int(workloads.size()) - 1;
++        for (int i = 0; i < int(workloads.size()); i++) {
++            nextCursor[i] = (i + 1) % int(workloads.size());
++        }
++        lastWrittenCursor = int(workloads.size()) - 1;
++        vrWorldCursor = -1;
++        vrWorldFrameFor = -1;
+         workloadId = 0;
+         lastPresentId = 0;
+     }
+ 
+     void WorkloadQueue::advanceToNextWorkload() {
+-        int nextWriteCursor = (writeCursor + 1) % workloads.size();
++        int nextWriteCursor;
++        {
++            // Never into the kept world frame (VR holdWorld): the slot after it instead.
++            const std::scoped_lock lock(cursorMutex);
++            nextWriteCursor = (writeCursor + 1) % workloads.size();
++            if (nextWriteCursor == vrWorldCursor) {
++                nextWriteCursor = (nextWriteCursor + 1) % workloads.size();
++            }
++        }
+ 
+         // Stall the thread until the barrier is lifted if we're trying to write on a workload being used by the GPU.
+         bool waitForBarrier;
+@@ -67,6 +81,8 @@
+         // Modify the cursor and notify anything waiting on the queue.
+         {
+             const std::scoped_lock lock(cursorMutex);
++            nextCursor[writeCursor] = nextWriteCursor;
++            lastWrittenCursor = writeCursor;
+             writeCursor = nextWriteCursor;
+         }
+ 
+@@ -83,12 +99,7 @@
+     }
+ 
+     uint32_t WorkloadQueue::previousWriteCursor() const {
+-        if (writeCursor > 0) {
+-            return writeCursor - 1;
+-        }
+-        else {
+-            return uint32_t(workloads.size()) - 1;
+-        }
++        return uint32_t(lastWrittenCursor);
+     }
+ 
+     void WorkloadQueue::waitForIdle() {
+@@ -1250,7 +1261,7 @@
+ 
+                 if (threadsRunning) {
+                     processCursor = threadCursor;
+-                    threadCursor = (threadCursor + 1) % workloads.size();
++                    threadCursor = nextCursor[threadCursor];
+                 }
+             }
+ 
+@@ -1581,6 +1592,8 @@
+         const uint32_t anyGroup[2] = {};
+         uint32_t inGroup = 0;
+         uint32_t anyPerspective = 0;
++        uint32_t inGroupCalls = 0;
++        uint32_t anyPerspectiveCalls = 0;
+         for (uint32_t f = 0; f < workload.fbPairCount; f++) {
+             const FramebufferPair &fbPair = workload.fbPairs[f];
+             for (uint32_t p = 0; p < fbPair.projectionCount; p++) {
+@@ -1591,9 +1604,11 @@
+ 
+                 if (ProjectionProcessor::isVrCamera(workload, fbPair, proj, mainColorAddress, groups)) {
+                     inGroup++;
++                    inGroupCalls += proj.gameCallCount;
+                 }
+                 else if (ProjectionProcessor::isVrCamera(workload, fbPair, proj, mainColorAddress, anyGroup)) {
+                     anyPerspective++;
++                    anyPerspectiveCalls += proj.gameCallCount;
+                 }
+             }
+         }
+@@ -1601,6 +1616,7 @@
+         vrInfo.mainColorAddress = mainColorAddress;
+         vrInfo.cameraFromGroup = (inGroup > 0);
+         vrInfo.cameraProjections = (inGroup > 0) ? inGroup : anyPerspective;
++        vrInfo.cameraCalls = (inGroup > 0) ? inGroupCalls : anyPerspectiveCalls;
+ 
+         // The camera's own view this frame (uninterpolated): the first projection of the primary
+         // group, else of the secondary group, else the first perspective one.
+@@ -1924,6 +1940,7 @@
+         // once, flat, as RT64 would at the original rate.
+         WorkloadConfiguration workloadConfig;
+         int heldCursor = -1;
++        int prevHeldCursor = -1;
+         RenderTargetKey interpolationTargetKey;
+         int32_t interpolationTargetFbPairIndex = -1;
+         bool velocityUploaderUsed = false;
+@@ -1959,7 +1976,7 @@
+                 }
+                 else {
+                     const std::scoped_lock lock(cursorMutex);
+-                    threadCursor = (threadCursor + 1) % workloads.size();
++                    threadCursor = nextCursor[threadCursor];
+                 }
+             }
+ 
+@@ -2038,6 +2055,19 @@
+                     vrInfo.viHeight = workload.viFbSize[1];
+                     threadVrClassifyCamera(workload, interpolationTargetKey.isEmpty() ? 0 : interpolationTargetKey.address);
+                     vrHost->workloadArrived(vrInfo);
++                    // A world frame becomes the one kept for holdWorld, unless one is being held
++                    // (then the held one stays until the hold ends).
++                    if (!vrHoldingWorld && (vrInfo.cameraCalls >= kVrWorldCalls) && !interpolationTargetKey.isEmpty()) {
++                        {
++                            const std::scoped_lock lock(cursorMutex);
++                            vrWorldCursor = cursor;
++                        }
++                        vrWorldFrameFor = -1;
++                        vrWorldTargetKey = interpolationTargetKey;
++                        vrWorldFbPairIndex = interpolationTargetFbPairIndex;
++                        vrWorldDeltaMs = deltaTimeMs;
++                    }
++                    prevHeldCursor = heldCursor;
+                     heldCursor = cursor;
+                 }
+ 
+@@ -2045,13 +2075,31 @@
+                     Workload &workload = workloads[heldCursor];
+                     GameFrame &curFrame = gameFrames[curFrameIndex];
+                     const GameFrame &prevFrame = gameFrames[prevFrameIndex];
+-                    const bool stereo = (vrFrame.mode == VrFrame::Mode::Stereo) && !interpolationTargetKey.isEmpty() && (vrFrame.eyeWidth > 0);
++                    // holdWorld: the eyes draw the kept world frame, matched against itself the
++                    // first time (nothing moves in it), from this frame's eyes; the newest game
++                    // frame needn't have a 3D image of its own then.
++                    const bool stereoMode = (vrFrame.mode == VrFrame::Mode::Stereo) && (vrFrame.eyeWidth > 0);
++                    const bool holdWorld = stereoMode && vrFrame.holdWorld && (vrWorldCursor >= 0) && !vrWorldTargetKey.isEmpty();
++                    const bool stereo = holdWorld || (stereoMode && !interpolationTargetKey.isEmpty());
++                    const uint32_t eyeTargetAddress = holdWorld ? vrWorldTargetKey.address : interpolationTargetKey.address;
++                    if (holdWorld != vrHoldingWorld) {
++                        vrHoldingWorld = holdWorld;
++                        fprintf(stdout, "[vr-rt64] world hold %s (slot %d)\n", holdWorld ? "on" : "off", vrWorldCursor);
++                        fflush(stdout);
++                    }
++                    if (holdWorld && (vrWorldFrameFor != vrWorldCursor)) {
++                        const uint32_t worldIndex = uint32_t(vrWorldCursor);
++                        vrWorldFrame.set(*this, &worldIndex, 1);
++                        const GameFrame unmatched = vrWorldFrame;
++                        vrWorldFrame.match(ext.workloadGraphicsWorker, *this, unmatched, ext.workloadVelocityUploader, vrWorldVelocityUsed, vrWorldTileInterpolation, vrWorldLookAtInterpolation);
++                        vrWorldFrameFor = vrWorldCursor;
++                    }
+                     if (stereo) {
+                         float curFrameWeight = 1.0f;
+                         float prevFrameWeight = 0.0f;
+                         vrHost->frameWeights(curFrameWeight, prevFrameWeight);
+                         if (vrRightEyeTarget == nullptr) {
+-                            vrRightEyeTarget = std::make_unique<RenderTarget>(interpolationTargetKey.address, Framebuffer::Type::Color, RenderMultisampling(), ext.sharedResources->renderTargetManager.usesHDR);
++                            vrRightEyeTarget = std::make_unique<RenderTarget>(eyeTargetAddress, Framebuffer::Type::Color, RenderMultisampling(), ext.sharedResources->renderTargetManager.usesHDR);
+                         }
+ 
+                         // The HUD, once per game frame: the left eye's pass also draws the HUD's 2D
+@@ -2071,7 +2119,7 @@
+                             if ((hudFramebuffer != nullptr) && (vrHudSolver != nullptr)) {
+                                 for (uint32_t h = 0; h < 2; h++) {
+                                     if (vrHudTarget[h] == nullptr) {
+-                                        vrHudTarget[h] = std::make_unique<RenderTarget>(interpolationTargetKey.address, Framebuffer::Type::Color, RenderMultisampling(), ext.sharedResources->renderTargetManager.usesHDR);
++                                        vrHudTarget[h] = std::make_unique<RenderTarget>(eyeTargetAddress, Framebuffer::Type::Color, RenderMultisampling(), ext.sharedResources->renderTargetManager.usesHDR);
+                                     }
+                                 }
+ 
+@@ -2079,6 +2127,19 @@
+                             }
+                         }
+ 
++                        // holdWorld: the newest game frame (the pause menu) gives the HUD from a
++                        // left-eye pass of its own; the held world's left eye then draws over it.
++                        if (holdWorld && (vrHudFramebuffer != nullptr) && !interpolationTargetKey.isEmpty()) {
++                            vrEye = 0;
++                            vrPass = VrPass::Eye;
++                            threadRenderFrame(curFrame, prevFrame, workloadConfig, workload.debuggerRenderer, workload.debuggerCamera, 1.0f, 0.0f, deltaTimeMs,
++                                interpolationTargetKey, interpolationTargetFbPairIndex, nullptr, 0, velocityUploaderUsed, false, tileInterpolationUsed, lookAtInterpolationUsed);
++                            vrEye = -1;
++                            vrPass = VrPass::None;
++                            vrHudFramebuffer = nullptr;
++                            vrHost->hudRecorded(0.0, 0.0);
++                        }
++
+                         // The left eye renders into the main color image itself, so later frames that
+                         // read it (and the flat output) see a coherent image; the right eye into its
+                         // own target.
+@@ -2106,8 +2167,18 @@
+                             plume::GetVulkanPassStats() = plume::VulkanPassStats();
+                             static const bool deferWait = (getenv("RT64_VR_DEFER_WAIT") == nullptr) || (getenv("RT64_VR_DEFER_WAIT")[0] != '0');
+                             vrDeferSubmission = deferWait && (pass == 1);
+-                            threadRenderFrame(curFrame, prevFrame, workloadConfig, workload.debuggerRenderer, workload.debuggerCamera, curFrameWeight, prevFrameWeight, deltaTimeMs,
+-                                interpolationTargetKey, interpolationTargetFbPairIndex, overrideTarget, overrideModifier, velocityUploaderUsed, false, tileInterpolationUsed, lookAtInterpolationUsed);
++                            if (holdWorld) {
++                                // Its textures stay cached as long as it's drawn: the cache ages
++                                // them by the frame number they were last drawn for.
++                                Workload &worldWorkload = workloads[vrWorldCursor];
++                                worldWorkload.submissionFrame = std::max(worldWorkload.submissionFrame, workload.submissionFrame);
++                                threadRenderFrame(vrWorldFrame, vrWorldFrame, workloadConfig, worldWorkload.debuggerRenderer, worldWorkload.debuggerCamera, 1.0f, 0.0f, vrWorldDeltaMs,
++                                    vrWorldTargetKey, vrWorldFbPairIndex, overrideTarget, overrideModifier, vrWorldVelocityUsed, false, vrWorldTileInterpolation, vrWorldLookAtInterpolation);
++                            }
++                            else {
++                                threadRenderFrame(curFrame, prevFrame, workloadConfig, workload.debuggerRenderer, workload.debuggerCamera, curFrameWeight, prevFrameWeight, deltaTimeMs,
++                                    interpolationTargetKey, interpolationTargetFbPairIndex, overrideTarget, overrideModifier, velocityUploaderUsed, false, tileInterpolationUsed, lookAtInterpolationUsed);
++                            }
+                             const bool deferred = vrDeferSubmission && vrPendingFinish;
+                             vrDeferSubmission = false;
+                             vrEye = -1;
+@@ -2156,7 +2227,7 @@
+                         // overwritten while the pair is held.
+                         {
+                             std::scoped_lock<std::mutex> cursorLock(cursorMutex);
+-                            barrierCursor = (heldCursor + int(workloads.size()) - 1) % int(workloads.size());
++                            barrierCursor = (prevHeldCursor >= 0) ? prevHeldCursor : ((heldCursor + int(workloads.size()) - 1) % int(workloads.size()));
+                         }
+                     }
+                 }

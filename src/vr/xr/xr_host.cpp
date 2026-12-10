@@ -552,9 +552,12 @@ public:
             frameMode = RT64::VrFrame::Mode::Stereo;
             frame.eyeWidth = eyeChain[0].width;
             frame.eyeHeight = eyeChain[0].height;
-            if (!(frozen && pauseOverlay)) {
+            if (!(frozen && pauseOverlay) || pauseLive()) {
                 acquireEyes();   // (the pause overlay keeps the held images: no new eye images)
             }
+            // pause_live: RT64 draws the last game frame with a world again from these eyes (the
+            // game draws none while paused), the pause menu still the HUD layer
+            frame.holdWorld = frozen && pauseLive();
         }
         else {
             frameMode = RT64::VrFrame::Mode::Flat;
@@ -2614,6 +2617,10 @@ private:
         return (setting("pause_overlay") != 0.0) && (state.frame != 0) && (state.scene == DK64VR_SCENE_PAUSE);
     }
 
+    bool pauseLive() const {
+        return pauseOverlay && (setting("pause_live") != 0.0);
+    }
+
     // The main menu around you (mainMenuImmersive): its barrels and text, the HUD layer, stay
     // where they appeared, level in front of the eyes at the flat panel's distance and size
     // (head-locked text is hard to read in VR), as the pause menu does.
@@ -2644,13 +2651,18 @@ private:
             const float distance = std::max(0.4f, float(setting("panel_distance")));
             pauseHudPose = noRollPose(head.q, head.p, distance);
             pauseHudWidth = std::max(0.3f, float(setting("panel_width")));
-            dk64vr_logf("pause: the menu over the held world, %.2f m ahead, %.2f m wide", distance, pauseHudWidth);
+            dk64vr_logf("pause: the menu over the held world, %.2f m ahead, %.2f m wide (game camera %s)", distance, pauseHudWidth, cameraSeen ? "drawn" : "not drawn");
             pauseOverlaySinceS = displayS;
         }
         if (on && !pauseDiagDumped && (setting("diag_start_at") > 0.0) && (displayS - pauseOverlaySinceS > 1.5)) {
             pauseDiagDumped = true;
             menuEyeDump = true;   // diagnostics: the eyes and the HUD image with the pause up
             dk64vr_logf("pause: dumping the eyes and the menu (diag_start_at)");
+        }
+        else if (on && pauseDiagDumped && !pauseLateDumped && (setting("diag_start_at") > 0.0) && (displayS - pauseOverlaySinceS > 20.0)) {
+            pauseLateDumped = true;
+            menuEyeDump = true;   // pause_live: the held world still drawn (and textured) 20 s on
+            dk64vr_logf("pause: 20 s in, dumping the eyes again (diag_start_at)");
         }
         else if (!on && pauseOverlay) {
             dk64vr_logf("pause: overlay off");
@@ -3926,6 +3938,15 @@ private:
                 if (!diagStartLogged) {
                     diagStartLogged = true;
                     dk64vr_logf("diag: pressing Start");
+                }
+
+                latestInput.buttons |= n64::Start;
+            }
+            const double again = setting("diag_start_again");
+            if ((startAt > 0.0) && (again > 0.0) && (sinceStart >= startAt + again) && (sinceStart < startAt + again + 0.2)) {
+                if (!diagStartAgainLogged) {
+                    diagStartAgainLogged = true;
+                    dk64vr_logf("diag: pressing Start again");
                 }
 
                 latestInput.buttons |= n64::Start;
@@ -5418,6 +5439,7 @@ private:
     float pauseHudWidth = 1.0f;
     double pauseOverlaySinceS = 0.0;
     bool pauseDiagDumped = false;
+    bool pauseLateDumped = false;
     Vec3 cinemaEyeMid = { 0.0f, 0.0f, 0.0f };   // between the eyes when the screen was placed
     bool menuHudLogged = false;
     float cinemaHudSize[2] = { 3.6f, 2.7f };
@@ -5447,6 +5469,7 @@ private:
     uint32_t diagMenuReads = 0;
     int diagMenuToggles = 0;
     bool diagStartLogged = false;
+    bool diagStartAgainLogged = false;
     double diagHudNextS = 0.0;
     double diagSnapNextS = 0.0;
     int diagSnapFrames = -1;
