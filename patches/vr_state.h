@@ -37,6 +37,7 @@ typedef struct VrGameState {
     f32 player_yaw_rad;
     s32 sky_dome;
     s32 map_kind;
+    s32 scene_id;
 } VrGameState;
 
 #define VR_MAP_GAME      0

@@ -8,6 +8,7 @@
 // Vulkan queue holds the queue's plume mutex.
 #include "dk64vr_host.h"
 
+#include <map>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -170,6 +171,7 @@ public:
         dk64vr_settings_load(&settings, settingsPath.c_str());
         logSettings();
         menu::checklistLoad((dataDir / "checklist.txt").string().c_str());
+        loadCutsceneViews();
 
         // Establish this before the loader enumerates implicit API layers or creates Vulkan.
         // Explicit 0 is a Valve-only diagnostic run; FDM and KHR rate features cannot coexist.
@@ -334,7 +336,7 @@ public:
         if (!recompinput::game_input_disabled()) {
             mergeN64(*buttons, *x, *y, vr);
         }
-        if ((gameState().scene == DK64VR_SCENE_CUTSCENE) && (int(setting("cutscenes")) == 1)) {
+        if ((gameState().scene == DK64VR_SCENE_CUTSCENE) && (cutsceneMode(gameState()) == 1)) {
             *buttons &= uint16_t(~n64::L);  // the right stick click switches the cutscene's view
         }
 
@@ -2397,7 +2399,7 @@ private:
             why = "diag_force_stereo";
         }
         else if (published) {
-            const bool cutscenePanel = (state.scene == DK64VR_SCENE_CUTSCENE) && (int(setting("cutscenes")) == 2);
+            const bool cutscenePanel = (state.scene == DK64VR_SCENE_CUTSCENE) && (cutsceneMode(state) == 2);
             want = sceneIsStereo(state.scene) && cameraSeen && !cutscenePanel;
             why = cutscenePanel ? "cutscenes on the panel" : sceneName(state.scene);
             // Map transitions and the pause menu keep the stereo world (frozen, faded or dimmed:
@@ -2457,7 +2459,7 @@ private:
         // hysteresis (lesson 71): in after 3 frames of cutscene, out after 8 without.
         updateSteepShot(state, published);
         const bool cinemaWant = stereoLatched && published
-            && (((state.scene == DK64VR_SCENE_CUTSCENE) && (int(setting("cutscenes")) == 0)) || mainMenuCinema(state));
+            && (((state.scene == DK64VR_SCENE_CUTSCENE) && (cutsceneMode(state) == 0)) || mainMenuCinema(state));
         if (cinemaWant != cinemaActive) {
             if ((++cinemaLatchCount >= (cinemaWant ? 3u : 8u)) && gameFramesHeld(cinemaLatchCount, cinemaLatchFrame, state, published)) {
                 cinemaActive = cinemaWant;
@@ -2482,7 +2484,7 @@ private:
     void updateSteepShot(const dk64vr_game_state &state, bool published) {
         bool steep = false;
         float pitchDeg = 0.0f;
-        if (published && (state.scene == DK64VR_SCENE_CUTSCENE) && (int(setting("cutscenes")) == 1)) {
+        if (published && (state.scene == DK64VR_SCENE_CUTSCENE) && (cutsceneMode(state) == 1)) {
             const float dx = state.cam_at[0] - state.cam_eye[0], dy = state.cam_at[1] - state.cam_eye[1], dz = state.cam_at[2] - state.cam_eye[2];
             pitchDeg = std::atan2(dy, std::sqrt(dx * dx + dz * dz)) * 180.0f / 3.1415926f;
             steep = steepShot ? (std::fabs(pitchDeg) > 18.0f) : (std::fabs(pitchDeg) > 28.0f);
@@ -2497,7 +2499,7 @@ private:
 
     // Immersive cutscene with the camera's tilt kept (cutscene_pitch): no levelling.
     bool cutsceneKeepsPitch() const {
-        return (setting("cutscene_pitch") != 0.0) && (int(setting("cutscenes")) == 1) && !cinemaActive
+        return (setting("cutscene_pitch") != 0.0) && (cutsceneMode(gameState()) == 1) && !cinemaActive
             && (gameState().scene == DK64VR_SCENE_CUTSCENE);
     }
 
@@ -2509,6 +2511,63 @@ private:
             startFrame = state.frame;
         }
         return !published || (state.frame != startFrame);
+    }
+
+    // The 2D / 3D button (round 5: "add a toggle from 3d to 2d and it will remember that for
+    // each animation you change it for"): a short tap of the left stick in a cutscene flips that
+    // cutscene between the 3D world and the flat screen, kept per cutscene (map and the game's
+    // cutscene index) in cutscene-views.txt next to vr.toml. Others follow the cutscenes setting.
+    int cutsceneMode(const dk64vr_game_state &state) const {
+        if (state.scene == DK64VR_SCENE_CUTSCENE) {
+            const auto it = cutsceneViews.find(state.scene_id);
+            if (it != cutsceneViews.end()) {
+                return it->second;
+            }
+        }
+        return int(setting("cutscenes"));
+    }
+
+    void loadCutsceneViews() {
+        cutsceneViews.clear();
+        std::FILE *f = std::fopen((dataDir / "cutscene-views.txt").string().c_str(), "r");
+        if (f == nullptr) {
+            return;
+        }
+        char line[128];
+        while (std::fgets(line, sizeof(line), f) != nullptr) {
+            unsigned map = 0, index = 0;
+            int mode = 0;
+            if (std::sscanf(line, "map %x cutscene %u: %d", &map, &index, &mode) == 3 && mode >= 0 && mode <= 2) {
+                cutsceneViews[int32_t((map & 0xFFFF) << 16 | (index & 0xFFFF))] = mode;
+            }
+        }
+        std::fclose(f);
+        dk64vr_logf("cutscene views: %zu remembered", cutsceneViews.size());
+    }
+
+    void saveCutsceneViews() const {
+        const std::string path = (dataDir / "cutscene-views.txt").string();
+        std::FILE *f = std::fopen((path + ".tmp").c_str(), "w");
+        if (f == nullptr) {
+            return;
+        }
+        std::fprintf(f, "# 2D / 3D per cutscene (a left stick tap in the cutscene): 1 3D, 2 flat screen, 0 3D cinema\n");
+        for (const auto &[id, mode] : cutsceneViews) {
+            std::fprintf(f, "map %X cutscene %u: %d\n", unsigned(uint32_t(id) >> 16), unsigned(uint32_t(id) & 0xFFFF), mode);
+        }
+        std::fclose(f);
+        std::error_code ec;
+        std::filesystem::rename(path + ".tmp", path, ec);
+    }
+
+    void toggleCutsceneView(const dk64vr_game_state &state) {
+        const int now = cutsceneMode(state);
+        const int next = (now == 2) ? 1 : 2;
+        cutsceneViews[state.scene_id] = next;
+        saveCutsceneViews();
+        sfvr_haptic_event(&input.haptics, SFVR_HAND_BOTH, SFVR_HAPTIC_UI_CLICK);
+        dk64vr_logf("cutscene: map %X cutscene %u now %s (left stick tap), remembered", unsigned(uint32_t(state.scene_id) >> 16),
+            unsigned(uint32_t(state.scene_id) & 0xFFFF), (next == 2) ? "2D" : "3D");
     }
 
     static bool sceneHolds(int32_t scene) {
@@ -3474,7 +3533,7 @@ private:
         }
         h.world_scale = float(setting("gorilla_world_scale"));
         h.match_height = (setting("match_height") != 0.0) ? 1 : 0;
-        h.hide_cutscene_bars = (int(setting("cutscenes")) == 1) ? 1 : 0;  // immersive
+        h.hide_cutscene_bars = (cutsceneMode(gameState()) == 1) ? 1 : 0;  // immersive
         h.cutscene_pov = (setting("cutscene_pov") != 0.0) ? 1 : 0;
         {
             // Immersive cutscenes: a right stick click switches between the game's camera and
@@ -3486,7 +3545,7 @@ private:
                 povChoice = -1;
             }
             const bool click = s.valid && s.rStickClick;
-            if (click && !povClickHeld && (scene == DK64VR_SCENE_CUTSCENE) && (int(setting("cutscenes")) == 1)) {
+            if (click && !povClickHeld && (scene == DK64VR_SCENE_CUTSCENE) && (cutsceneMode(gameState()) == 1)) {
                 dk64vr_body prevBody, lastBody;
                 dk64vr_get_bodies(&prevBody, &lastBody);
                 povChoice = (lastBody.mode == DK64VR_BODY_POV) ? 0 : 1;
@@ -3494,6 +3553,23 @@ private:
             }
             povClickHeld = click;
             h.pov_choice = povChoice;
+            // the 2D / 3D button: a left stick tap (under 0.4 s; holding it opens the checklist)
+            const bool lclick = s.valid && s.lStickClick;
+            if (lclick && !viewTapHeld) {
+                viewTapStartS = displayS;
+            }
+            else if (!lclick && viewTapHeld && (displayS - viewTapStartS < 0.4) && (scene == DK64VR_SCENE_CUTSCENE)) {
+                toggleCutsceneView(gameState());
+            }
+            viewTapHeld = lclick;
+            // diagnostics (diag_view_tap): the tap, this many seconds into each cutscene, once each
+            if ((setting("diag_view_tap") > 0.0) && (scene == DK64VR_SCENE_CUTSCENE)) {
+                const dk64vr_game_state st = gameState();
+                if ((displayS - sceneChangedS >= setting("diag_view_tap")) && (diagViewTapped.count(st.scene_id) == 0)) {
+                    diagViewTapped[st.scene_id] = 1;
+                    toggleCutsceneView(st);
+                }
+            }
         }
         // the real floor in the play space (origin = the head at the last recentre); without a
         // tracked floor, or seated, assume the recentre happened standing
@@ -4993,6 +5069,10 @@ private:
     bool cameraSettingsLogged = false;
     double cameraSettingsLast[4] = {};
     std::filesystem::path dataDir;
+    std::map<int32_t, int> cutsceneViews;   // 2D / 3D per cutscene (cutsceneMode)
+    double viewTapStartS = 0.0;            // the left stick went down (a tap flips 2D / 3D)
+    bool viewTapHeld = false;
+    std::map<int32_t, int> diagViewTapped;  // diag_view_tap: cutscenes tapped already
     bool installed = false;
     bool haveRefreshRate = false;
     bool haveFrameProfile = false;

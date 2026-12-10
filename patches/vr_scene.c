@@ -17,6 +17,7 @@ extern u32 global_properties_bitfield;
 extern f32 loading_zone_transition_speed;
 extern f32 D_global_asm_807FD888;
 extern s8 D_global_asm_807F5D84;
+extern s16 D_global_asm_807476F4;   // the cutscene playing (the randomizer's CutsceneIndex)
 extern s8 D_global_asm_807F5D85;
 
 // Set by vr_sky_dome (and friends) while the display list is built; published and cleared by the hook.
@@ -218,6 +219,7 @@ void vr_frame_hook(void) {
     vr_state.frame = ++vr_frame_count;
     vr_state.scene = scene;
     vr_state.map_kind = vr_map_kind();
+    vr_state.scene_id = (s32)(((u32)current_map & 0xFFFF) << 16) | (u16)D_global_asm_807476F4;
     if (character_change_array != NULL) {
         vr_fill_camera(&vr_state);
     }

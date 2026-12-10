@@ -40,6 +40,8 @@ typedef struct dk64vr_game_state {
     int32_t sky_dome;         // nonzero when the patches drew the VR sky dome this frame
     int32_t map_kind;         // DK64VR_MAP_*: the map on now is a game map or a menu's (boot
                               // logos, title, main menu, DK Theatre), even mid-transition
+    int32_t scene_id;         // which cutscene: the map << 16 | the game's cutscene index (the
+                              // host remembers a 2D / 3D choice per cutscene by it)
 } dk64vr_game_state;
 
 enum {
