@@ -66,6 +66,12 @@ dumps and logs) · ⬜ not checked yet · ❌ known broken / not implemented
 | Throws carry DK (flown by the core, D29) | 🧪 | `launch ... m/s` then `throw over (grabbed)` 10-37 frames later; 19 throws in 2 minutes |
 | Hands let go of ledge sides | 🧪 | 123 contacts in 2 minutes instead of 2 (D29) |
 | Climbing a ledge / step by pulling down | ⬜ | wall contacts from floor-height steps; not exercised by the synthetic hands |
+| An opened grip lets go at once (D56) | ✅ unit test, 🧪 | unit test (fails on the old code: the hand stayed on the surface); `diag_climb`: hand over hand on DK Isles' palm to +150-168, the hands on its crown at the top |
+| Vines: open hands drop you (D56) | 🧪 | `diag_vine = 60` in the vine training barrel (`diag_warp_tour = 4`, `diag_warp_first = 69`, `diag_warp_stops = 1`, under 80 s: the game crashes in its own code when that round ends): `diag_vine_grip = 3` off 2 frames after the grips open; `= 0` off after 13 frames; before, A jumped vine to vine for 4 s |
+| Swimming looking down, gentle push-offs (D56) | ✅ unit test | breaststroke looking down 1.82 m/s (0.97 before), level 1.82, doggy paddle 1.45; a hard push off the floor in water at most 2.5 m/s (10 before) |
+| The 2D/3D tap, remembered per cutscene (D56) | 🧪 | `diag_view_tap = 1`: both boot cutscenes went flat 0.04 s after the tap, `cutscene-views.txt` had them; the next run loaded 2 and started both flat |
+| Main menu around you (D56) | 🧪 | `diag_menu_eyes`: no cinema, `main menu: around you, its barrels 2.00 m ahead`; the eye dump shows the jungle |
+| Cutscene shots' own swing eased (D56) | 🧪 | `diag_camera_log` over the boot cutscenes: the game's 27 degree swing 0.45 s after a cut showed at up to 4 degrees a headset frame, now 1.1; cuts still jump |
 | Climbing a wall hand over hand (D53) | 🧪 | `diag_wall` phase 7: up to +30 units a round, then a fall on letting go (no grips) |
 | Pause menu over the held world (D53) | 🧪 | `diag_start_at`: `pause: the menu over the held world, 2.00 m ahead`; the menu layer dump has no screenshot behind it; the stick still reaches the menu |
 | Counters along the forearms (D53) | ⬜ | log line only (`HUD: counters side by side along the forearms, 0.072 m`); crops checked against a play HUD dump; placement needs the headset |
@@ -186,6 +192,12 @@ with each build. Results go here, per level:
   floor, recentres on tiptoe and half crouched, over and over (the simulator's head never moves
   otherwise). Look for `diag height: ... origin 1.55 m over the floor` (the same every recentre),
   `eyes ... over the game floor` never under 0.15, and the game's `floor under the eyes` lines.
+- `diag_vine = 60` (after `diag_gorilla`), `diag_vine_grip` seconds: 10 s rounds by the nearest
+  vine, `[vr-vine]` lines (on, every half second, off). Vines are actors (types 69 and 33) and
+  only some places load them: the vine training barrel is warp 69.
+- `diag_view_tap = 1`: the 2D/3D tap one second into each cutscene. Delete `cutscene-views.txt`
+  in the run folder after.
+- `diag_menu_eyes`: the eyes dumped 3 s into the main menu (`vr-dumps/`).
 - `diag_swing = 30` (after `diag_gorilla`): both hands swing side to side in the air in front
   of the chest at 3.3 m/s, still every fourth second. With `diag_late` the host logs each late
   hand correction against the hand's motion (`late hands: hand ... along its motion ... ms

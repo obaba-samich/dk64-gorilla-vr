@@ -722,3 +722,38 @@ walking tiers). So:
   Grounds hole: putting the Kong back there mid-run sometimes drops it into Training Grounds
   (two of three runs), so wall runs use the Treehouse (`diag_warp_tour = 4`, `diag_warp_first = 2`,
   `diag_warp_stops = 1`, `diag_wall = 150`, 250 s).
+
+### D56. Round 5: letting go, vines, swimming, a 2D/3D button, the main menu, cutscene swings
+Headset round 5 (a 6-minute session log, `run/logs/last-run.log`) and the user's notes:
+- **Letting go of a tree took a moment** (`1b6a83d`): an opened grip fell back to the open-hand
+  rule (a hand stays on what it touches until the controller moves away) and the trunk's
+  collision held the body up. Opening a grip lets go at once, and for 0.25 s that hand passes
+  through surfaces so it doesn't catch the trunk again. Unit test; it fails on the old code.
+- **Trees were hard to grab** (`53e6576`, `5b1415f`): a grip 35 units from a trunk's line missed
+  (22 the limit). Half a metre more beside a trunk, not past its ends.
+- **Vines kept you on with the grip open** (`7fe5993`): only a grip that had closed on the vine
+  let go, and the let-go pressed A, which on a vine is the game's jump to the next one. Now you
+  stay on only while a grip holds (a Gorilla Tag rope); open hands drop you with Z after a half
+  second grace, pressed again until off, never mid-jump (88). `diag_vine` (`27eb9fe`) in the vine
+  training barrel (warp 69): before, 4 s of vine after vine; after, off 2 frames after the grips
+  opened, 13 frames when they never closed.
+- **Swimming** (`8cbcb44`, `e81c831`): the log showed hands on the pool floor throwing the Kong
+  at 3-6 m/s (land throws), and the reach/pull split used the pitched look, so looking down at
+  the water turned a level reach into a backwards push (unit stroke: 0.97 m/s against 1.82).
+  The reach is now judged by the look's heading or a clearly straightening arm (MonkeSwim, a
+  GPL-3.0 Gorilla Tag mod, steers by the stroke the same way), and push-offs in water are
+  pushes (2.5 m/s at most, no jump multiplier). Stroke speeds otherwise unchanged.
+- **A 2D/3D button** (`36881d2`): a left stick tap (under 0.4 s; holding still opens the
+  checklist) flips the cutscene on now between 3D and the flat screen, remembered per cutscene
+  (map + the game's cutscene index, 0x807476F4) in `cutscene-views.txt` next to vr.toml.
+- **"Some animations I know can be 3D aren't"** (`7c1342b`): the main menu's jungle was on the
+  3D cinema screen. It's now around you, its barrels world-locked 2 m ahead; the same tap puts
+  it back on the screen (remembered).
+- **A camera snap half a second after a new shot** (`d53fba0`): the game's own camera swings
+  about 27 degrees in three game frames 0.45 s after a cut; medium smoothing's 0.06 s follower
+  passed that on (4 degrees a headset frame). Immersive cutscenes use a 0.25 s follower (1.1).
+- Not changed: the pause still holds the last 3D frame (DK64 stops drawing the world while
+  paused; drawing it live needs the main loop's paused branch patched). Transition times in the
+  log match the game's own black load screens (no camera drawn for ~1 s).
+- PC side: WiVRn's dashboard has no start button (v26.9's QML: only a server switch). Its
+  Settings page has "Autostart application", which can be set to Start DK64.
