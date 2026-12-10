@@ -91,6 +91,7 @@ inline constexpr Warp List[] = {
     // arcade games last: the game only takes the next warp once you've quit them
     { "DK Arcade", 0x02, 0 },
     { "Jetpac", 0x09, 0 },
+    { "Training barrel: vines", 0xB6, 0 },
 };
 
 inline constexpr int Count = int(sizeof(List) / sizeof(List[0]));

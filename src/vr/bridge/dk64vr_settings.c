@@ -102,6 +102,10 @@ static const sfvr_setting_key port_keys[] = {
 	{ "diag_carry", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
 	{ "diag_wall", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
 	{ "diag_wall_grip", SFVR_SETTING_BOOL, 0.0, 0.0, 1.0, NULL },
+	// diag_vine: 10 s rounds by the nearest vine (put on it at each round's start), the grips
+	// closed for diag_vine_grip seconds and then open (0: open the whole time)
+	{ "diag_vine", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
+	{ "diag_vine_grip", SFVR_SETTING_FLOAT, 0.0, 0.0, 10.0, NULL },
 	{ "diag_late", SFVR_SETTING_BOOL, 0.0, 0.0, 1.0, NULL },
 	{ "diag_swing", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
 	{ "diag_warp_stops", SFVR_SETTING_INT, 0.0, 0.0, 100.0, NULL },
@@ -114,7 +118,7 @@ static const sfvr_setting_key port_keys[] = {
 	// Diagnostic: every this many seconds of play, warp to the next place on the Testing tab's
 	// list, starting at diag_warp_first. 0 = off.
 	{ "diag_warp_tour", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
-	{ "diag_warp_first", SFVR_SETTING_INT, 0.0, 0.0, 68.0, NULL },
+	{ "diag_warp_first", SFVR_SETTING_INT, 0.0, 0.0, 69.0, NULL },
 	// Immersive eyes only: metres converted by world_scale; 0 restores the game's near for A/B.
 	{ "eye_near_m", SFVR_SETTING_FLOAT, 0.1, 0.0, 0.25, NULL },
 	// Signed third-person head origin adjustment; the native game camera remains the source.

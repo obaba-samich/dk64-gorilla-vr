@@ -683,6 +683,76 @@ static f32 vr_climbable_dist(f32 px, f32 py, f32 pz, s32 *count, f32 *reach) {
 }
 static s32 vr_tag_settled;          // (defined with Tag Anywhere below)
 
+// Diagnostics (diag_vine, host phases 9 put on a vine / 10 hanging): at each round's start the Kong
+// is put at the nearest vine, a little under its top, and the game catches it there; then when
+// it got on, how long it stayed and when it came off after the grips opened.
+static void vr_diag_vine(Actor *player, u8 st) {
+    static s32 last_phase, on_frame, off_logged, placed;
+    static u32 round_start;
+    s32 phase = vr_hands.diag_climb;
+    if (phase != 9 && phase != 10) {
+        last_phase = phase;
+        return;
+    }
+    if (phase == 9 && last_phase != 9 && vr_tag_settled > 30) {
+        s32 i, n = actor_count < 256 ? actor_count : 256;
+        Actor *best = NULL;
+        f32 bd = 1e12f;
+        for (i = 0; i < n; i++) {
+            Actor *a = actor_list[i];
+            f32 dx, dz;
+            if (a == NULL || a == player || (u32)a == 0xFFFFFFFF || (a->unk58 != ACTOR_VINE && a->unk58 != ACTOR_VINE_BROWN)) {
+                continue;
+            }
+            dx = a->x_position - player->x_position;
+            dz = a->z_position - player->z_position;
+            if (dx * dx + dz * dz < bd) {
+                bd = dx * dx + dz * dz;
+                best = a;
+            }
+        }
+        placed = best != NULL;
+        if (best != NULL) {
+            player->x_position = best->x_position;
+            player->z_position = best->z_position;
+            player->y_position = best->y_position - 40.0f;
+            vr_initialised = 0;
+            recomp_printf("[vr-vine] put at a vine (type %d, %.0f away) at %.0f %.0f %.0f, map %d\n", best->unk58,
+                vr_sqrt(bd), best->x_position, best->y_position, best->z_position, current_map);
+        } else {
+            recomp_printf("[vr-vine] no vine (types %d / %d) in map %d; %d actors:", ACTOR_VINE, ACTOR_VINE_BROWN, current_map, n);
+            for (i = 0; i < n; i++) {
+                Actor *a = actor_list[i];
+                if (a != NULL && (u32)a != 0xFFFFFFFF) {
+                    recomp_printf(" %d", a->unk58);
+                }
+            }
+            recomp_printf("\n");
+        }
+        round_start = vr_frame;
+        on_frame = -1;
+        off_logged = 0;
+    }
+    if (placed && phase == 10) {
+        s32 on = (st == 87 || st == 88);
+        s32 f = (s32)(vr_frame - round_start);
+        if (on && on_frame < 0) {
+            on_frame = f;
+            recomp_printf("[vr-vine] on the vine %d frames into the round (grips %.1f %.1f)\n", f, vr_hands.grip[0], vr_hands.grip[1]);
+        }
+        if (!on && on_frame >= 0 && !off_logged) {
+            off_logged = 1;
+            recomp_printf("[vr-vine] off the vine after %d frames on it (state %d, grips %.1f %.1f)\n", f - on_frame, st,
+                vr_hands.grip[0], vr_hands.grip[1]);
+        }
+        if ((f % 15) == 0) {
+            recomp_printf("[vr-vine] frame %d: state %d, grips %.1f %.1f, at %.0f %.0f %.0f\n", f, st, vr_hands.grip[0], vr_hands.grip[1],
+                player->x_position, player->y_position, player->z_position);
+        }
+    }
+    last_phase = phase;
+}
+
 // Diagnostics (diag_wall, host phases 6 press / 7 climb / 8 thrown): at the start of each round
 // the Kong is stood 0.5 m from the nearest wall, facing it; then how far past the wall's face the
 // hands and the body ever got (negative: through it), and how high the climb went.
@@ -2125,6 +2195,7 @@ void vr_gorilla_pre_frame(void) {
                 player->y_position - vr_climb_diag_y, st, vr_grip_climbing);
         }
         vr_diag_wall(player, st);
+        vr_diag_vine(player, st);
         // Vines: the game swings you while a grip holds on; open both hands and it flings you (A).
         // (Not 99: that's Diddy's rocketbarrel, where an A press on opening the hands did nothing wanted.)
         if ((st == 87 || st == 88) && vr_extra_frames == 0) {

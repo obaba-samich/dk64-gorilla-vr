@@ -3393,6 +3393,23 @@ private:
                 diagClimb = true;
             }
         }
+        // diag_vine: 10 s rounds; the game side puts the Kong on the nearest vine at each start
+        // (9), then (10) the hands hang up in front, the grips closed for diag_vine_grip seconds
+        if ((setting("diag_vine") > 0.0) && stereoLatched && (diagGorillaStartS != 0.0) && !diagClimb) {
+            const double t = displayS - diagGorillaStartS - setting("diag_gorilla");
+            if ((t >= 0.0) && (t < setting("diag_vine"))) {
+                const float ph = float(std::fmod(t, 10.0));
+                for (int i = 0; i < 2; i++) {
+                    h.hand[i][0] = h.head[0] + (i == 0 ? -0.2f : 0.2f);
+                    h.hand[i][1] = h.head[1] + 0.25f;
+                    h.hand[i][2] = h.head[2] - 0.25f;
+                    h.grip[i] = (ph < float(setting("diag_vine_grip"))) ? 1.0f : 0.0f;
+                }
+                h.valid = 1;
+                h.diag_climb = (ph < 0.3f) ? 9 : 10;
+                diagClimb = true;
+            }
+        }
         if ((setting("diag_abuse") > 0.0) && stereoLatched && (diagGorillaStartS != 0.0) && !diagClimb) {
             const double t = displayS - diagGorillaStartS - setting("diag_gorilla");
             if ((t >= 0.0) && (t < setting("diag_abuse"))) {
