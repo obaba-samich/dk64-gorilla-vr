@@ -487,20 +487,24 @@ static gtl_vec3 vr_play_to_world(const f32 v[3], f32 k) {
 // instead (see vr_update_climb).
 // (VR_STATE_NORMAL and VR_STATE_AIR are defined with the throw state above.)
 
-// Player states (the real numbers, which the newer decomp's state table lines up with from these
-// observations: 78 / 79 swimming, 87 / 88 a vine, 103 cutscene idle, 66 a frozen hang, 71-77
-// carrying something).
-// The game holds the Kong on something climbable: a ladder or tree (13), a frozen hang (66), a
-// vine (87, 88, 99), the top of a climb (93), sliding down a ladder (94). The arms don't push it
-// off; a closed grip climbs.
+// Player states: the DK64 randomizer's movement bitfield (common_structs.h, one bit per state)
+// names them, and it lines up with every state seen headless: 12 idle, 13 walking, 30 falling,
+// 43 rolling, 61 uncrouching, 66 in a Tag Barrel, 71-77 carrying, 78 / 79 swimming, 87 / 88 a
+// vine, 89 / 90 climbing / leaving a tree or pole, 91 / 92 hanging on / pulling up a ledge, 93-98
+// the gun out, 99 Diddy's rocketbarrel. (The newer decomp's handler names are off: its
+// "ClimbTree" and "ClimbLadder" are idle and walking. Up to D54 this file took 13, 93 and 94 for
+// climbs: walking and the gun froze the arms, and a let-go Z went off whenever the Kong walked.)
+// The game holds the Kong on something: a Tag Barrel (66), a vine (87, 88), a tree or pole
+// (89, 90), a ledge (91, 92), the rocketbarrel (99). The arms don't push it off; a closed grip
+// climbs.
 static s32 vr_state_climb(u8 st) {
-    return st == 13 || st == 66 || st == 87 || st == 88 || st == 93 || st == 94 || st == 99;
+    return st == 66 || (st >= 87 && st <= 92) || st == 99;
 }
 // The game runs the Kong itself: walking into a scene, a barrel's enter / leave and blasts, tag
 // pads, knockbacks, death, exits, cutscene holds, dialogue. The arms stay out of it entirely.
 static s32 vr_state_scripted(u8 st) {
     switch (st) {
-        case 44: case 65: case 82: case 83: case 84: case 85: case 89: case 90: case 103: case 104:
+        case 44: case 65: case 82: case 83: case 84: case 85: case 103: case 104:
         case 106: case 112: case 113: case 114: case 115: case 116: case 118: case 119: case 121:
         case 122: case 123: case 131: case 132: case 133: case 134:
             return 1;
@@ -581,11 +585,7 @@ static s32 vr_climb_seen;          // frames since the game last held the Kong o
 static f32 vr_climb_x, vr_climb_z; // where that was
 static s32 vr_grip_climbing;       // a grip holds on there
 static s32 vr_grip_held[2];        // this hand held on last frame
-static s32 vr_tree_cooldown;       // frames before the next let-go press
-#define VR_MAX_TREES 32
-static f32 vr_trees[VR_MAX_TREES][3]; // trunks (ladders, ledges) the game latched onto in this map
-static s32 vr_tree_count;
-static s32 vr_trees_map = -1;
+static s32 vr_trees_map = -1;      // the map the climbables were last logged for
 static s32 vr_climb_list_logged;
 static s32 vr_diag_climb_placed;
 static s32 vr_diag_swim_scan;         // diag_swim: next spot to look for water at (-1: done)
@@ -1038,8 +1038,9 @@ static void vr_gorilla_gestures(Actor *player, const gtl_input *loco_in, f32 dt)
     g.gun_out = vr_gun_drawn(player);
     // gestures off still leaves the stick actions
     g.no_motion = !vr_hands.gestures;
-    g.climbing = vr_grip_climbing || vr_grip_on_last || vr_vine_held || vr_game_grab_state(player->control_state)
-        || player->control_state == 87 || player->control_state == 88 || player->control_state == 99;
+    // (the game's own holds: a vine, a tree, a ledge, the rocketbarrel; 66, a Tag Barrel, has its own)
+    g.climbing = vr_grip_climbing || vr_grip_on_last || vr_vine_held
+        || (vr_state_climb(player->control_state) && player->control_state != 66);
     // right-stick flicks: gun, orange, instrument, Kong special. Not while the left stick moves
     // you (stick_move), steers a long fall or climbs: then the right stick turns as usual. While
     // they're on, the host moves turning and C-up / C-down to the left stick.
@@ -1825,37 +1826,6 @@ static void vr_update_pov(Actor *player) {
     vr_pov_was = want;
 }
 
-// Remember a climbable the game latched onto at x, y, z (a trunk, a ladder, a ledge): the grips
-// can hold there from now on.
-static void vr_remember_climb(f32 x, f32 y, f32 z) {
-    // remember where it latched: a trunk (or ladder, ledge) the grips can hold from now on
-    s32 k, known = 0;
-    {
-        // one in the game's own list of climbables needs no trunk: the list knows where
-        // it ends (a trunk has no top, so the grips held on over the tree into the sky)
-        s32 ncl = 0;
-        f32 reach = 16.0f;
-        if (vr_climbable_dist(x, y + 20.0f, z, &ncl, &reach) < reach + 10.0f) {
-            known = 1;
-        }
-    }
-    for (k = 0; k < vr_tree_count; k++) {
-        f32 dx = vr_trees[k][0] - x, dz = vr_trees[k][2] - z;
-        if (dx * dx + dz * dz < 15.0f * 15.0f) {
-            known = 1;
-            if (y < vr_trees[k][1]) {
-                vr_trees[k][1] = y;
-            }
-        }
-    }
-    if (!known && vr_tree_count < VR_MAX_TREES) {
-        vr_trees[vr_tree_count][0] = x;
-        vr_trees[vr_tree_count][1] = y;
-        vr_trees[vr_tree_count][2] = z;
-        vr_tree_count++;
-    }
-}
-
 void vr_gorilla_pre_frame(void) {
     Actor *player;
     gtl_input in;
@@ -2114,12 +2084,8 @@ void vr_gorilla_pre_frame(void) {
     // on the tree, in view.) Vines keep the game's swing.
     {
         u8 st = player->control_state;
-        if (vr_tree_cooldown > 0) {
-            vr_tree_cooldown--;
-        }
         if (current_map != vr_trees_map) {
             vr_trees_map = current_map;
-            vr_tree_count = 0;
             vr_climb_list_logged = 0;
         }
         if (!vr_climb_list_logged && D_global_asm_807FDCC0 != NULL) {
@@ -2137,23 +2103,6 @@ void vr_gorilla_pre_frame(void) {
             s32 n = 0;
             f32 d = vr_climbable_dist_at(player->x_position, player->y_position + 20.0f, player->z_position, &n, &reach, at);
             vr_diag_climb_placed = 1;
-            if (vr_tree_count > 0) {
-                // a tree trunk the game latched onto (a real tree, not a rope): climb that
-                s32 k, bk = 0;
-                f32 bd = 1e18f;
-                for (k = 0; k < vr_tree_count; k++) {
-                    f32 dx = vr_trees[k][0] - player->x_position, dz = vr_trees[k][2] - player->z_position;
-                    if (dx * dx + dz * dz < bd) {
-                        bd = dx * dx + dz * dz;
-                        bk = k;
-                    }
-                }
-                at[0] = vr_trees[bk][0];
-                at[1] = vr_trees[bk][1] + 20.0f;
-                at[2] = vr_trees[bk][2];
-                d = vr_sqrt(bd);
-                recomp_printf("[vr-loco] diag climb: a known trunk at %.0f %.0f %.0f\n", at[0], at[1] - 20.0f, at[2]);
-            }
             if (d < 1e8f) {
                 f32 fx = vr_sin(vr_yaw + vr_hands.head_yaw), fz = vr_cos(vr_yaw + vr_hands.head_yaw);
                 player->x_position = at[0] - fx * 9.0f;
@@ -2169,12 +2118,6 @@ void vr_gorilla_pre_frame(void) {
                 player->y_position - vr_climb_diag_y, st, vr_grip_climbing);
         }
         vr_diag_wall(player, st);
-        if ((st == 13 || (st == 66 && vr_barrel_cooldown == 0) || st == 93 || st == 94) && vr_tree_cooldown == 0 && vr_extra_frames == 0) {
-            vr_remember_climb(player->x_position, player->y_position, player->z_position);
-            vr_press(GST_N64_Z, 3);
-            vr_tree_cooldown = 15;
-            recomp_printf("[vr-loco] let go of the climb (state %d): the grips hold now (%d known here)\n", st, vr_tree_count);
-        }
         // Vines: the game swings you while a grip holds on; open both hands and it flings you (A)
         if ((st == 87 || st == 88 || st == 99) && vr_extra_frames == 0) {
             s32 holding = vr_hands.grip[0] > 0.6f || vr_hands.grip[1] > 0.6f;
@@ -2217,8 +2160,8 @@ void vr_gorilla_pre_frame(void) {
         if (!vr_scripted && (g0 || g1)) {
             // a hand closing on a tree, pole or ladder holds, whenever (Gorilla Tag: grab and
             // climb). The game's own list of climbables first, then trunks it latched onto.
-            s32 h, k, ncl = 0;
-            f32 best = 1e9f, cbest = 1e9f;
+            s32 h, ncl = 0;
+            f32 cbest = 1e9f;
             for (h = 0; h < 2; h++) {
                 if (!(h == 0 ? g0 : g1)) {
                     continue;
@@ -2244,21 +2187,11 @@ void vr_gorilla_pre_frame(void) {
                 if (vr_hands.grip_walls && vr_loco.hand[h].touching && vr_absf(vr_loco.hand[h].normal.y) < 0.7f) {
                     on[h] = 1;
                 }
-                for (k = 0; k < vr_tree_count; k++) {
-                    f32 hx = vr_loco.hand[h].pos.x - vr_trees[k][0], hz = vr_loco.hand[h].pos.z - vr_trees[k][2];
-                    f32 d2 = hx * hx + hz * hz;
-                    if (d2 < best) {
-                        best = d2;
-                    }
-                    if (d2 < 24.0f * 24.0f && vr_loco.hand[h].pos.y > vr_trees[k][1] - 15.0f) {
-                        on[h] = 1;
-                    }
-                }
             }
             vr_grip_on_last = on[0] || on[1];
             if (!near && !vr_grip_climbing && (vr_frame % 15) == 0) {
-                recomp_printf("[vr-loco] grip: nearest climbable %.0f units (%d in map), known trunk %.0f%s\n",
-                    cbest, ncl, vr_sqrt(best), (on[0] || on[1]) ? " (holds)" : "");
+                recomp_printf("[vr-loco] grip: nearest climbable %.0f units (%d in map)%s\n",
+                    cbest, ncl, (on[0] || on[1]) ? " (holds)" : "");
             }
         }
         {
@@ -2465,27 +2398,24 @@ void vr_gorilla_pre_frame(void) {
 }
 
 // The game's own climbing grabs (D54). In arm locomotion the hands climb, as in Gorilla Tag; the
-// game latching onto a tree or ladder (13, 94), the top of a climb (93) or a hang (66) moved the
-// Kong's body onto the thing (the user: "it puts the actual gorilla body on there") and the old
-// fix, a Z press to let go a frame later, fought the game in a loop (the climb test sat in
-// 93 -> 95 -> 12 -> 96 -> 93 and never climbed). Right after the game's update the grab is undone
-// instead: the Kong goes back to where it was, in plain movement (12, as after a Kong swap), and
-// the spot is remembered so the grips can hold it.
+// game latching the Kong onto a tree or pole (89) or a ledge (91) moved its body onto the thing
+// (the user: "it puts the actual gorilla body on there"). setAction drops those actions (below);
+// should the game enter one some other way, it's undone right after the game's update: the Kong
+// goes back to where it was, in plain movement (12, as after a Kong swap).
 static s32 vr_game_grab_state(s32 st) {
-    return st == 13 || st == 66 || st == 93 || st == 94;
+    return st == 89 || st == 91;
 }
 
 static void vr_undo_game_grab(Actor *player) {
     s32 st = player->control_state;
     if (!vr_active || vr_body_mode != VR_BODY_ARMS || vr_scripted || vr_pre_state < 0 || !vr_game_grab_state(st)
-        || vr_game_grab_state(vr_pre_state) || vr_extra_frames != 0 || (st == 66 && vr_barrel_cooldown != 0)) {
+        || vr_game_grab_state(vr_pre_state) || vr_extra_frames != 0) {
         return;
     }
-    vr_remember_climb(player->x_position, player->y_position, player->z_position);
     if ((vr_grab_undone++ % 30) == 0 || vr_hands.diag_climb != 0) {
-        recomp_printf("[vr-loco] undid the game's grab (state %d -> 12, moved %.0f units): the grips hold here now (%d known, %d undone)\n", st,
+        recomp_printf("[vr-loco] undid the game's grab (state %d -> 12, moved %.0f units, %d undone)\n", st,
             vr_sqrt((player->x_position - vr_pre_pos[0]) * (player->x_position - vr_pre_pos[0]) + (player->z_position - vr_pre_pos[2]) * (player->z_position - vr_pre_pos[2])),
-            vr_tree_count, vr_grab_undone);
+            vr_grab_undone);
     }
     player->x_position = vr_pre_pos[0];
     player->y_position = vr_pre_pos[1];
@@ -3472,17 +3402,21 @@ void vr_hud_keep(s32 in_play) {
 
 // ---------------------------------------------------------------------------------------------
 // The game's grabs. Every change of player action goes through setAction's queue (the decomp's
-// playerStateQueueCallback, 0x806EB0C0): a ledge hang (0xA), a vine or rope (0xB, 0xC), a tree or
-// ladder. Those snap the Kong's body onto the thing (D54: "it puts the actual gorilla body on
-// there"), so while the arms move the body, the grabs that only the hands should do are dropped.
+// playerStateQueueCallback, 0x806EB0C0): a ledge hang (0xA, state 91), a tree or pole (0xB, state
+// 89; proxPathAttach queues it on reaching a climbable of path type 1), a vine (0xC, state 87).
+// The ledge and the tree snap the Kong's body onto the thing (D54: "it puts the actual gorilla
+// body on there"), so in arm locomotion they're dropped: the grips climb the same climbables
+// (vr_climbable_dist reads the game's list). Vines keep the game's swing.
 extern s32 D_global_asm_807FD6F0[];
 static s32 vr_action_log_budget = 400;
 
 static s32 vr_action_blocked(s16 action) {
-    if (!vr_active || vr_body_mode != VR_BODY_ARMS || vr_scripted) {
+    if (!vr_active || vr_scripted || vr_body_mode == VR_BODY_BARREL) {
         return 0;
     }
-    return action == 0xA;   // ledge hang: the hands pull you over the edge instead
+    // (in any other body mode: hanging still in the air reads as climbing, and a tree reached
+    // then latched the Kong on all the same)
+    return action == 0xA || action == 0xB;
 }
 
 // @recomp: drops the grabs above in arm locomotion; diag_climb logs each action.
