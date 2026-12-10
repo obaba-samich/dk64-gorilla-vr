@@ -230,6 +230,8 @@ std::vector<Row> buildRows() {
           "How much speed each stroke gives.", W::Always, false, Virt::None, nullptr },
         { "swim_palm", "swim_palm", C, "Swim with palms", K::Slider, {}, 0, 1, 0.05, F::Pct,
           "How much each hand's push depends on its palm facing the way it moves, like a paddle: pull with palms back, reach forward with them edge-on. 0%: any hand movement pushes the same.", W::Always, false, Virt::None, nullptr },
+        { "grip_walls", "grip_walls", C, "Grips hold walls", K::Toggle, {}, 0, 0, 0, F::None,
+          "A closed grip holds on to any wall, cliff or tree trunk your hand is touching, and you climb by pulling. Off: grips hold only trees, ladders and vines the game knows.", W::Always, false, Virt::None, nullptr },
         { "jump_multiplier", "jump_multiplier", C, "Throw strength", K::Slider, {}, 0.5, 3, 0.05, F::Times2,
           "How hard letting go mid-swing throws you.", W::Always, false, Virt::None, nullptr },
         { "max_jump_speed", "max_jump_speed", C, "Throw speed cap", K::Slider, {}, 1, 20, 0.5, F::None,

@@ -2811,7 +2811,8 @@ private:
                 h.hand[i][0] = h.head[0] + (i == 0 ? -0.2f : 0.2f);
                 h.hand[i][1] = h.head[1] + y;
                 h.hand[i][2] = h.head[2] + z;
-                h.grip[i] = 0.0f;
+                // diag_wall_grip: the grip closes on the wall for the pull (grip_walls)
+                h.grip[i] = ((setting("diag_wall_grip") != 0.0) && (q >= 0.42f)) ? 1.0f : 0.0f;
             }
             h.diag_climb = 7;
         }
@@ -3313,6 +3314,7 @@ private:
         h.pause_overlay = (setting("pause_overlay") != 0.0) ? 1 : 0;
         h.swim_accel = float(setting("swim_accel"));
         h.swim_palm = float(setting("swim_palm"));
+        h.grip_walls = (setting("grip_walls") != 0.0) ? 1 : 0;
         // a counter, so the game (30 Hz) can't miss one between display frames
         h.diag_tag = 0;
         if ((setting("diag_tag_anywhere") > 0.0) && (diagGorillaStartS != 0.0)) {

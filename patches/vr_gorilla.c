@@ -570,6 +570,7 @@ static s32 vr_pre_state = -1;
 static s32 vr_grab_undone;         // game grabs undone (logged now and then)
 static s32 vr_grip_on_last;        // last frame a closed grip was on a climbable (no gun gesture)
 static s32 vr_game_grab_state(s32 st);
+static f32 vr_absf(f32 x);
 static s32 vr_air_frames;          // frames off the ground with no hand on anything
 static f32 vr_last_head[3];        // last frame's tracked head, to spot recentres
 static s32 vr_surface_swim;        // swimming at the surface: paddle flat
@@ -2210,6 +2211,11 @@ void vr_gorilla_pre_frame(void) {
                         // point, and 40 units of that held on over the treetop
                         on[h] = 1;
                     }
+                }
+                // grip_walls: a hand against a wall or a trunk (not a floor or a ceiling) holds
+                // there, so trees climb without the game having latched onto them first
+                if (vr_hands.grip_walls && vr_loco.hand[h].touching && vr_absf(vr_loco.hand[h].normal.y) < 0.7f) {
+                    on[h] = 1;
                 }
                 for (k = 0; k < vr_tree_count; k++) {
                     f32 hx = vr_loco.hand[h].pos.x - vr_trees[k][0], hz = vr_loco.hand[h].pos.z - vr_trees[k][2];

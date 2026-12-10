@@ -67,6 +67,7 @@ typedef struct dk64vr_hands {
     int32_t pause_overlay;   // the pause menu floats over the held 3D world: no screenshot behind it
     float hand_palm[2][3];   // the controller's side axis (unit): the way the palm faces, either sign
     float swim_palm;         // swimming: how much a hand's push depends on its palm facing its motion (0: not)
+    int32_t grip_walls;      // a closed grip holds on to any wall or trunk its hand touches (not only known climbables)
 } dk64vr_hands;
 
 // Game to host, once per game frame. Game units, world space.
