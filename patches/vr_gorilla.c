@@ -570,6 +570,8 @@ static s32 vr_pre_state = -1;
 static s32 vr_grab_undone;         // game grabs undone (logged now and then)
 static s32 vr_grip_on_last;        // last frame a closed grip was on a climbable (no gun gesture)
 static s32 vr_game_grab_state(s32 st);
+static s32 vr_real_arms_wanted(void);
+static u32 vr_arms_posed_frame;
 static f32 vr_absf(f32 x);
 static s32 vr_air_frames;          // frames off the ground with no hand on anything
 static f32 vr_last_head[3];        // last frame's tracked head, to spot recentres
@@ -950,10 +952,17 @@ static void vr_setup_params(Actor *player) {
     vr_sweep_ctx.wall_window = 26.0f;  // game units: steps up to about DK's height are walls
 }
 
+// Late-latched hands (D54): the offsets and aims the hands were placed by this frame, published
+// with the body so the host can move the drawn hands to the controllers at display time.
+static gtl_vec3 vr_late_off[2];
+static gtl_vec3 vr_late_aim[2];
+static f32 vr_late_head_y;
+
 static void vr_build_input(gtl_input *in, f32 dt) {
     f32 k = vr_ws * vr_hands.arm_scale;
     s32 h;
     in->head = vr_play_to_world(vr_hands.head, vr_ws);
+    vr_late_head_y = in->head.y;
     // where the head faces, flat (the same heading the Kong is turned to)
     in->look.x = vr_sin(vr_yaw + vr_hands.head_yaw);
     in->look.y = 0.0f;
@@ -966,6 +975,15 @@ static void vr_build_input(gtl_input *in, f32 dt) {
         rel[1] = vr_hands.hand[h][1] - vr_hands.head[1];
         rel[2] = vr_hands.hand[h][2] - vr_hands.head[2];
         r = vr_play_to_world(rel, k);
+        {
+            // as gtl's hand_target holds it to the reach
+            f32 l = vr_sqrt(r.x * r.x + r.y * r.y + r.z * r.z);
+            f32 f = (l > vr_params.arm_length && l > 0.0f) ? vr_params.arm_length / l : 1.0f;
+            vr_late_off[h].x = r.x * f;
+            vr_late_off[h].y = r.y * f;
+            vr_late_off[h].z = r.z * f;
+            vr_late_aim[h] = vr_play_to_world(vr_hands.hand_dir[h], 1.0f);
+        }
         in->hand[h].x = in->head.x + r.x;
         in->hand[h].y = in->head.y + r.y;
         in->hand[h].z = in->head.z + r.z;
@@ -2484,6 +2502,7 @@ void vr_gorilla_post_frame(void) {
     vr_frame++;
     vr_body.frame = vr_frame;
     vr_body.active = vr_active;
+    vr_body.late_ok[0] = vr_body.late_ok[1] = 0;
     // Some states move the player without the movement step the patch replaces (surface swimming,
     // for one): the hands' move this frame was then never applied, so apply it here instead.
     if (vr_drive && vr_active && character_change_array != NULL && character_change_array[0].playerPointer != NULL) {
@@ -2517,6 +2536,7 @@ void vr_gorilla_post_frame(void) {
         vr_body.world_scale = vr_ws;
         vr_body.mode = VR_BODY_POV;
         vr_body.eye_floor_gap = 0.0f;
+        vr_body.late_ok[0] = vr_body.late_ok[1] = 0;
         vr_body.press = 0;
         vr_body.stick_valid = 0;
         vr_body.stick_free = 0;
@@ -2587,7 +2607,19 @@ void vr_gorilla_post_frame(void) {
             vr_body.hand[h][1] = vr_loco.hand[h].pos.y;
             vr_body.hand[h][2] = vr_loco.hand[h].pos.z;
             vr_body.touching[h] = vr_loco.hand[h].touching;
+            vr_body.hand_off[h][0] = vr_late_off[h].x;
+            vr_body.hand_off[h][1] = vr_late_off[h].y;
+            vr_body.hand_off[h][2] = vr_late_off[h].z;
+            vr_body.hand_aim[h][0] = vr_late_aim[h].x;
+            vr_body.hand_aim[h][1] = vr_late_aim[h].y;
+            vr_body.hand_aim[h][2] = vr_late_aim[h].z;
+            // drawn as a free box hand at its loco position (vr_arm_hand without the lead)
+            vr_body.late_ok[h] = vr_hands.late_hands && vr_body_mode == VR_BODY_ARMS && !vr_loco.hand[h].touching
+                && !(vr_real_arms_wanted() && vr_arms_posed_frame == vr_frame - 1);
         }
+        vr_body.head_y = vr_late_head_y;
+        vr_body.hand_k = vr_ws * vr_hands.arm_scale;
+        vr_body.hand_reach = vr_params.arm_length;
         vr_body.speed = vr_sqrt(vr_disp.x * vr_disp.x + vr_disp.y * vr_disp.y + vr_disp.z * vr_disp.z) * 30.0f;
         (void)s;
         (void)c;
@@ -3019,7 +3051,8 @@ static gtl_vec3 vr_arm_shoulder(s32 h, gtl_vec3 right) {
 // (it reaches the eyes a frame or so after it was sampled).
 static gtl_vec3 vr_arm_hand(s32 h) {
     gtl_vec3 hand = vr_loco.hand[h].pos;
-    if (!vr_loco.hand[h].touching) {
+    // (late-latched hands are drawn where the loco put them: the host moves them on)
+    if (!vr_loco.hand[h].touching && !(vr_hands.late_hands && !vr_real_arms_wanted())) {
         gtl_vec3 v = vr_play_to_world(vr_hands.hand_vel[h], vr_ws * vr_hands.arm_scale);
         hand = vr_v3add(hand, vr_v3mul(v, 0.045f));
     }

@@ -65,6 +65,7 @@ static const sfvr_setting_key port_keys[] = {
 	// a hand moving edge-on pushes 15%), so the reach back doesn't undo the stroke.
 	{ "swim_palm", SFVR_SETTING_FLOAT, 0.0, 0.0, 1.0, NULL },
 	{ "grip_walls", SFVR_SETTING_BOOL, 1.0, 0.0, 1.0, NULL },
+	{ "late_hands", SFVR_SETTING_BOOL, 1.0, 0.0, 1.0, NULL },
 	// Release speed multiplier and cap (metres a second of world speed).
 	{ "jump_multiplier", SFVR_SETTING_FLOAT, 1.1, 0.5, 3.0, NULL },
 	{ "max_jump_speed", SFVR_SETTING_FLOAT, 6.5, 1.0, 20.0, NULL },
@@ -101,6 +102,8 @@ static const sfvr_setting_key port_keys[] = {
 	{ "diag_carry", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
 	{ "diag_wall", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
 	{ "diag_wall_grip", SFVR_SETTING_BOOL, 0.0, 0.0, 1.0, NULL },
+	{ "diag_late", SFVR_SETTING_BOOL, 0.0, 0.0, 1.0, NULL },
+	{ "diag_swing", SFVR_SETTING_FLOAT, 0.0, 0.0, 600.0, NULL },
 	{ "diag_warp_stops", SFVR_SETTING_INT, 0.0, 0.0, 100.0, NULL },
 	// Diagnostic: after diag_gorilla's rowing, a scripted head that walks off, crouches to the
 	// floor and recentres on tiptoe and crouched, for this many seconds (the log says how high

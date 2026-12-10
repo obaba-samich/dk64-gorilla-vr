@@ -678,6 +678,123 @@ public:
         return uint32_t(sizeof(BillboardGroups) / sizeof(BillboardGroups[0]));
     }
 
+    // Late-latched hands (D54, rt64_vr_late.h): the box arms' matrix groups (patches/vr_gorilla.c,
+    // VR_MTXTAG_HANDS + hand * 5 + part: upper arm, forearm, palm, fingers, thumb). The hand's
+    // three boxes follow it whole; the forearm is skinned, half at the elbow, all of it at the
+    // wrist; the upper arm from none at the shoulder to half at the elbow.
+    static constexpr uint32_t HandsGroup = 0x7E0000;
+    static constexpr float HandUnit = 100.0f;   // the boxes' half size (VR_HAND_UNIT)
+    static constexpr RT64::VrLateGroup LateGroups[6] = {
+        { HandsGroup + 0, HandsGroup + 0, 0, 0, HandUnit, 0.0f, 0.5f },
+        { HandsGroup + 1, HandsGroup + 1, 0, 0, HandUnit, 0.5f, 1.0f },
+        { HandsGroup + 2, HandsGroup + 4, 0, 1, HandUnit, 1.0f, 1.0f },
+        { HandsGroup + 5, HandsGroup + 5, 1, 0, HandUnit, 0.0f, 0.5f },
+        { HandsGroup + 6, HandsGroup + 6, 1, 0, HandUnit, 0.5f, 1.0f },
+        { HandsGroup + 7, HandsGroup + 9, 1, 1, HandUnit, 1.0f, 1.0f },
+    };
+
+    uint32_t lateGroups(const RT64::VrLateGroup **groups) const override {
+        if (setting("late_hands") == 0.0) {
+            return 0;
+        }
+
+        *groups = LateGroups;
+        return uint32_t(sizeof(LateGroups) / sizeof(LateGroups[0]));
+    }
+
+    // Each free hand moves from where the game drew it (its offset from the head as the game
+    // frame sampled it, interpolated with the same weight as the camera) to where the controller
+    // is for this display frame, both through the game's own mapping (yaw, arm scale, reach), and
+    // turns from the drawn aim to the live one about the hand.
+    bool lateHands(uint32_t eye, RT64::VrLateHand hands[2]) override {
+        (void)eye;
+        if (!lateViewValid || !lateLiveValid || (setting("late_hands") == 0.0)) {
+            return false;
+        }
+
+        const dk64vr_body &b = lateBody, &p = latePrev;
+        const bool blend = (p.frame + 1 == b.frame) && (lateW < 1.0f);
+        const float w = blend ? lateW : 1.0f;
+        auto mix = [&](const float *a, const float *c) {
+            return blend ? Vec3 { a[0] + (c[0] - a[0]) * w, a[1] + (c[1] - a[1]) * w, a[2] + (c[2] - a[2]) * w } : Vec3 { c[0], c[1], c[2] };
+        };
+        const float s = std::sin(lateYaw), c = std::cos(lateYaw);
+        // vr_play_to_world: forward (sin, cos) is -z, right (-cos, sin) is +x
+        auto toWorld = [&](const Vec3 &v, float k) {
+            const float fwd = -v.z * k, right = v.x * k;
+            return Vec3 { s * fwd - c * right, v.y * k, c * fwd + s * right };
+        };
+        auto sub = [](const Vec3 &a, const Vec3 &d) { return Vec3 { a.x - d.x, a.y - d.y, a.z - d.z }; };
+        auto len = [](const Vec3 &a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); };
+        auto cross = [](const Vec3 &a, const Vec3 &d) { return Vec3 { a.y * d.z - a.z * d.y, a.z * d.x - a.x * d.z, a.x * d.y - a.y * d.x }; };
+        auto norm = [&](const Vec3 &a, bool &ok) {
+            const float l = len(a);
+            ok = l > 1e-4f;
+            return ok ? Vec3 { a.x / l, a.y / l, a.z / l } : a;
+        };
+        const float k = (b.hand_k > 0.0f) ? b.hand_k : lateScale;
+        const float headYLive = lateLiveHead.y * lateScale;
+        const float headYDrawn = blend ? (p.head_y + (b.head_y - p.head_y) * w) : b.head_y;
+        bool any = false;
+        for (int i = 0; i < 2; i++) {
+            RT64::VrLateHand &out = hands[i];
+            out = RT64::VrLateHand {};
+            if (!b.late_ok[i] || (blend && !p.late_ok[i])) {
+                continue;
+            }
+
+            Vec3 off = toWorld(sub(lateLiveHand[i], lateLiveHead), k);
+            const float l = len(off);
+            if ((b.hand_reach > 0.0f) && (l > b.hand_reach)) {
+                off = { off.x * b.hand_reach / l, off.y * b.hand_reach / l, off.z * b.hand_reach / l };
+            }
+
+            const Vec3 drawnOff = mix(p.hand_off[i], b.hand_off[i]);
+            const Vec3 pivot = mix(p.hand[i], b.hand[i]);
+            const Vec3 offset { off.x - drawnOff.x, off.y - drawnOff.y + (headYLive - headYDrawn), off.z - drawnOff.z };
+            if (len(offset) > 0.75f * k) {
+                continue;   // a jump (a warp, a recentre): leave the hand as drawn
+            }
+
+            out.valid = 1;
+            out.pivot[0] = pivot.x; out.pivot[1] = pivot.y; out.pivot[2] = pivot.z;
+            out.offset[0] = offset.x; out.offset[1] = offset.y; out.offset[2] = offset.z;
+            // the hand's frame as the game builds it from an aim: side = up x aim, palm up = aim x side
+            bool okA = false, okB = false, okC = false, okD = false;
+            const Vec3 up { 0.0f, 1.0f, 0.0f };
+            const Vec3 aimDrawn = norm(mix(p.hand_aim[i], b.hand_aim[i]), okA);
+            const Vec3 aimLive = norm(toWorld(lateLiveDir[i], 1.0f), okB);
+            const Vec3 sideDrawn = norm(cross(up, aimDrawn), okC);
+            const Vec3 sideLive = norm(cross(up, aimLive), okD);
+            if (okA && okB && okC && okD) {
+                const Vec3 bd[3] = { sideDrawn, cross(aimDrawn, sideDrawn), aimDrawn };
+                const Vec3 bl[3] = { sideLive, cross(aimLive, sideLive), aimLive };
+                for (int r = 0; r < 3; r++) {
+                    for (int col = 0; col < 3; col++) {
+                        const float dr[3] = { bd[0].x, bd[0].y, bd[0].z }, dr1[3] = { bd[1].x, bd[1].y, bd[1].z }, dr2[3] = { bd[2].x, bd[2].y, bd[2].z };
+                        const float lr[3] = { bl[0].x, bl[0].y, bl[0].z }, lr1[3] = { bl[1].x, bl[1].y, bl[1].z }, lr2[3] = { bl[2].x, bl[2].y, bl[2].z };
+                        out.turn[r * 3 + col] = dr[r] * lr[col] + dr1[r] * lr1[col] + dr2[r] * lr2[col];
+                    }
+                }
+            }
+
+            any = true;
+            if ((setting("diag_late") != 0.0) && (eye == 0)) {
+                // the correction against the hand's own motion: along it, by the drawing's lag
+                const Vec3 v = toWorld(lateLiveVel[i], k);
+                const float vl = len(v), ol = len(offset);
+                if ((vl > 0.5f * k) && (ol > 0.05f * k) && (displayS - lateLogS >= 0.25)) {
+                    lateLogS = displayS;
+                    const float along = (offset.x * v.x + offset.y * v.y + offset.z * v.z) / (vl * ol);
+                    dk64vr_logf("late hands: hand %d at %.1f m/s, moved %.3f m, along its motion %.2f, %.0f ms ahead of the drawing (frame %u, weight %.2f)",
+                        i, vl / k, ol / k, along, 1000.0f * ol / vl, b.frame, w);
+                }
+            }
+        }
+
+        return any;
+    }
+
     bool billboardViewpoint(uint32_t eye, float point[3]) override {
         (void)eye;
         if (!billboardPointValid) {
@@ -693,6 +810,7 @@ public:
     void eyeCamera(uint32_t eye, const float view[16], const float proj[16], float outView[16], float outProj[16]) override {
         // The cinema leaves billboards facing the game camera (its views are the game camera's).
         billboardPointValid = false;
+        lateViewValid = false;
 
         // RT64_VR_SAME_EYE=1: both eyes get the left eye's camera (diagnostics: equal images).
         static const bool sameEye = envFlag("RT64_VR_SAME_EYE", false);
@@ -828,6 +946,12 @@ public:
         const float scale = (body.world_scale > 0.0f) ? body.world_scale : float(setting("gorilla_world_scale"));
 
         fromMat4(eyeView(view, eyeInHead[eye], scale), outView);
+        latePrev = prev;
+        lateBody = body;
+        lateW = w;
+        lateYaw = yaw;
+        lateScale = scale;
+        lateViewValid = true;
         billboardPoint = dk64vr::billboardViewpoint(view, eyeInHead[0], eyeInHead[1], scale);
         billboardPointValid = true;
         const float nearUnits = float(setting("eye_near_m")) * scale;
@@ -3042,7 +3166,8 @@ private:
         // The game draws the hands from these about a game frame and a half late (30 Hz logic,
         // frames interpolated): the user saw fast swings leave the hands behind, sticking out.
         // So they are sampled that far ahead (hand_lead_ms; the runtime predicts the pose).
-        const double leadMs = setting("hand_lead_ms");
+        // (late-latched hands are moved to the controllers at display time instead: no lead)
+        const double leadMs = (setting("late_hands") != 0.0) ? 0.0 : setting("hand_lead_ms");
         const XrTime leadTime = frameState.predictedDisplayTime + XrTime(std::clamp(leadMs, 0.0, 100.0) * 1e6);
         for (int i = 0; i < 2; i++) {
             Pose aim;
@@ -3075,6 +3200,24 @@ private:
         if ((setting("diag_gorilla") > 0.0) && stereoLatched) {
             if ((diagGorillaStartS == 0.0) || (displayS - diagGorillaStartS < setting("diag_gorilla"))) {
                 diagGorillaHands(h);
+            }
+        }
+        if ((setting("diag_swing") > 0.0) && stereoLatched && (diagGorillaStartS != 0.0)) {
+            const double t = displayS - diagGorillaStartS - setting("diag_gorilla");
+            if ((t >= 0.0) && (t < setting("diag_swing"))) {
+                // diag_swing (D54, late hands): both hands swing side to side in front of the
+                // chest, in the air, 1.5 times a second, 0.35 m out (3.3 m/s at the middle), the
+                // left a quarter turn behind; every fourth second they hold still
+                const bool still = std::fmod(t, 4.0) >= 3.0;
+                for (int i = 0; i < 2; i++) {
+                    const double a = 2.0 * 3.14159265 * 1.5 * t + (i == 0 ? -1.5707963 : 0.0);
+                    const float sx = still ? 0.0f : float(std::sin(a)), cz = still ? 0.0f : float(std::cos(a));
+                    h.hand[i][0] = h.head[0] + (i == 0 ? -0.25f : 0.25f) + 0.35f * sx;
+                    h.hand[i][1] = h.head[1] - 0.25f;
+                    h.hand[i][2] = h.head[2] - 0.45f + 0.08f * cz;
+                    h.grip[i] = 0.0f;
+                }
+                h.valid = 1;
             }
         }
         bool diagClimb = false;
@@ -3361,6 +3504,7 @@ private:
         h.swim_accel = float(setting("swim_accel"));
         h.swim_palm = float(setting("swim_palm"));
         h.grip_walls = (setting("grip_walls") != 0.0) ? 1 : 0;
+        h.late_hands = (setting("late_hands") != 0.0) ? 1 : 0;
         // a counter, so the game (30 Hz) can't miss one between display frames
         h.diag_tag = 0;
         if ((setting("diag_tag_anywhere") > 0.0) && (diagGorillaStartS != 0.0)) {
@@ -3376,6 +3520,14 @@ private:
             // point at the menu, they don't move the Kong (pointing round it stroked, pushed and
             // threw the body behind the held view)
             h.valid = 0;
+        }
+        // what the late-latched hands move to in this display frame's eye passes
+        lateLiveValid = (h.valid != 0);
+        lateLiveHead = { h.head[0], h.head[1], h.head[2] };
+        for (int i = 0; i < 2; i++) {
+            lateLiveHand[i] = { h.hand[i][0], h.hand[i][1], h.hand[i][2] };
+            lateLiveDir[i] = { h.hand_dir[i][0], h.hand_dir[i][1], h.hand_dir[i][2] };
+            lateLiveVel[i] = { h.hand_vel[i][0], h.hand_vel[i][1], h.hand_vel[i][2] };
         }
         dk64vr_publish_hands(&h);
 
@@ -5048,6 +5200,14 @@ private:
     Pose cinemaScreen;
     Pose cinemaHudPose;
     bool pauseOverlay = false;    // the pause menu floating over the held world
+    // Late-latched hands (D54): the hands as published for this display frame, and the bodies
+    // and weight the first-person view of the current eye pass was built from
+    bool lateLiveValid = false;
+    Vec3 lateLiveHand[2] {}, lateLiveDir[2] {}, lateLiveHead {}, lateLiveVel[2] {};
+    bool lateViewValid = false;
+    dk64vr_body latePrev {}, lateBody {};
+    float lateW = 1.0f, lateYaw = 0.0f, lateScale = 1.0f;
+    double lateLogS = 0.0;
     bool diagSwimBaseSet = false; // diag_swim styles 2 and 3: where the strokes hang off
     Vec3 diagSwimBase {};
     bool steepShot = false;       // an immersive cutscene's shot looks steeply up or down (logged)

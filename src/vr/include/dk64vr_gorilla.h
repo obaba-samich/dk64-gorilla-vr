@@ -68,6 +68,7 @@ typedef struct dk64vr_hands {
     float hand_palm[2][3];   // the controller's side axis (unit): the way the palm faces, either sign
     float swim_palm;         // swimming: how much a hand's push depends on its palm facing its motion (0: not)
     int32_t grip_walls;      // a closed grip holds on to any wall or trunk its hand touches (not only known climbables)
+    int32_t late_hands;      // the host late-latches the free hands (draw them unpredicted; publish what was drawn)
 } dk64vr_hands;
 
 // Game to host, once per game frame. Game units, world space.
@@ -90,6 +91,14 @@ typedef struct dk64vr_body {
     int32_t mode;            // DK64VR_BODY_* below, for the log and the HUD
     float world_scale;       // game units per metre the game used this frame (camera, hands)
     float eye_floor_gap;     // head[1] over the floor under the body, units (0: unknown)
+    // Late-latched hands (D54): what the game drew each free hand from this frame, so the host
+    // can move it to where the controller is at display time (rt64_vr_late.h).
+    float hand_off[2][3];    // the hand's offset from the game's head point (world, held to the reach)
+    float hand_aim[2][3];    // the aim the hand was drawn along (world, unit)
+    float head_y;            // the head's height in the game's head point (world units over the anchor)
+    float hand_k;            // world units per metre of hand offset (world_scale * arm_scale)
+    float hand_reach;        // the longest hand offset, units
+    int32_t late_ok[2];      // hand h was drawn as a free box hand from these numbers
 } dk64vr_body;
 
 enum {

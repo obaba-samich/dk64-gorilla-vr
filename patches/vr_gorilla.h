@@ -47,6 +47,7 @@ typedef struct VrHands {
     f32 hand_palm[2][3];
     f32 swim_palm;
     s32 grip_walls;
+    s32 late_hands;
 } VrHands;
 
 typedef struct VrBody {
@@ -68,6 +69,12 @@ typedef struct VrBody {
     s32 mode;
     f32 world_scale;
     f32 eye_floor_gap;
+    f32 hand_off[2][3];
+    f32 hand_aim[2][3];
+    f32 head_y;
+    f32 hand_k;
+    f32 hand_reach;
+    s32 late_ok[2];
 } VrBody;
 
 #define VR_BODY_OFF 0

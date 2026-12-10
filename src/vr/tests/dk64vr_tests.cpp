@@ -22,6 +22,7 @@
 #include "dk64vr_log.h"
 #include "shared/rt64_projection_fog.h"
 #include "shared/rt64_vr_billboard.h"
+#include "shared/rt64_vr_late.h"
 #include "dk64vr_menu.h"
 #include "dk64vr_checklist.h"
 #include "dk64vr_warps.h"
@@ -2920,6 +2921,77 @@ static void testBillboardDegenerate() {
     CHECK(std::memcmp(m, orig, sizeof(m)) == 0);
 }
 
+// Late-latched hands (lib/rt64/src/shared/rt64_vr_late.h, D54)
+
+// v * m for a row vector v (w = 1)
+static void lateXform(const float m[16], const float v[3], float out[3]) {
+    for (int c = 0; c < 3; c++) {
+        out[c] = v[0] * m[0 * 4 + c] + v[1] * m[1 * 4 + c] + v[2] * m[2 * 4 + c] + m[12 + c];
+    }
+}
+
+static void testLateRigid() {
+    // a finger box 10 units ahead of the hand at (100, 50, 0), half size 2 units: the hand moves
+    // 5 units right and turns 90 degrees about +y (aim +z -> +x); the box follows round the hand
+    RT64::VrLateGroup g;
+    g.rigid = 1;
+    RT64::VrLateHand h;
+    h.valid = 1;
+    h.pivot[0] = 100.0f; h.pivot[1] = 50.0f; h.pivot[2] = 0.0f;
+    h.offset[0] = 5.0f;
+    // rows: where +x, +y, +z go (v' = v * turn): +z -> +x, +x -> -z
+    const float turn[9] = { 0, 0, -1, 0, 1, 0, 1, 0, 0 };
+    for (int i = 0; i < 9; i++) h.turn[i] = turn[i];
+    float m[16] = { 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 100, 50, 10, 1 };
+    RT64::vrLateApply(m, g, h);
+    CHECK_NEAR(m[12], 115.0, 1e-4);   // 10 ahead along the new aim (+x) of the moved hand
+    CHECK_NEAR(m[13], 50.0, 1e-4);
+    CHECK_NEAR(m[14], 0.0, 1e-4);
+    const float tip[3] = { 0, 0, 1 }; // the box's +z face centre
+    float w[3];
+    lateXform(m, tip, w);
+    CHECK_NEAR(w[0], 117.0, 1e-4);
+    CHECK_NEAR(w[2], 0.0, 1e-4);
+    CHECK_NEAR(m[15], 1.0, 0.0);
+    // an invalid hand leaves the matrix alone
+    h.valid = 0;
+    float m2[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 3, 4, 5, 1 };
+    RT64::vrLateApply(m2, g, h);
+    CHECK_NEAR(m2[12], 3.0, 0.0);
+}
+
+static void testLateLimb() {
+    // a forearm from the elbow (0, 0, 0) to the wrist (0, 0, 40): local z -100..100 spans it.
+    // Weighted 0.5 -> 1 along z: the elbow moves half the offset, the wrist all of it, and the
+    // middle three quarters
+    RT64::VrLateGroup g;
+    g.rigid = 0;
+    g.unit = 100.0f;
+    g.weight0 = 0.5f;
+    g.weight1 = 1.0f;
+    RT64::VrLateHand h;
+    h.valid = 1;
+    h.offset[0] = 8.0f; h.offset[1] = -4.0f; h.offset[2] = 2.0f;
+    float m[16] = { 0.05f, 0, 0, 0, 0, 0.05f, 0, 0, 0, 0, 0.2f, 0, 0, 0, 20, 1 };
+    RT64::vrLateApply(m, g, h);
+    const float elbow[3] = { 0, 0, -100 }, wrist[3] = { 0, 0, 100 }, mid[3] = { 0, 0, 0 };
+    float e[3], wr[3], md[3];
+    lateXform(m, elbow, e);
+    lateXform(m, wrist, wr);
+    lateXform(m, mid, md);
+    CHECK_NEAR(e[0], 4.0, 1e-4); CHECK_NEAR(e[1], -2.0, 1e-4); CHECK_NEAR(e[2], 1.0, 1e-4);
+    CHECK_NEAR(wr[0], 8.0, 1e-4); CHECK_NEAR(wr[1], -4.0, 1e-4); CHECK_NEAR(wr[2], 42.0, 1e-4);
+    CHECK_NEAR(md[0], 6.0, 1e-4); CHECK_NEAR(md[2], 21.5, 1e-4);
+    // the box's sides stay as they were (no turn)
+    CHECK_NEAR(m[0], 0.05, 1e-6);
+    CHECK_NEAR(m[5], 0.05, 1e-6);
+    // groups by matrix id
+    const RT64::VrLateGroup groups[2] = { { 10, 10, 0, 0, 1.0f, 0.0f, 0.5f }, { 12, 14, 1, 1, 1.0f, 1.0f, 1.0f } };
+    CHECK(RT64::vrLateGroupFor(groups, 2, 10) == &groups[0]);
+    CHECK(RT64::vrLateGroupFor(groups, 2, 13) == &groups[1]);
+    CHECK(RT64::vrLateGroupFor(groups, 2, 11) == nullptr);
+}
+
 static void testBillboardGroups() {
     const RT64::VrBillboardGroup groups[2] = {
         { 0x40000000u, 0x7FFFFFFFu, RT64::VrBillboardMode::Cylindrical },
@@ -3032,6 +3104,8 @@ int main() {
     testBillboardMatching();
     testBillboardDegenerate();
     testBillboardGroups();
+    testLateRigid();
+    testLateLimb();
     testBillboardViewpointBothEyes();
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

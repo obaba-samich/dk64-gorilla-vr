@@ -1,0 +1,307 @@
+--- a/src/hle/rt64_vr.h
++++ b/src/hle/rt64_vr.h
+@@ -14,6 +14,7 @@
+ 
+ #include "common/rt64_plume.h"
+ #include "shared/rt64_vr_billboard.h"
++#include "shared/rt64_vr_late.h"
+ 
+ namespace RT64 {
+     struct VrFrame {
+@@ -135,6 +136,17 @@
+         // camera projection in the primary camera group, else for its first camera projection.
+         virtual bool billboardViewpoint(uint32_t eye, float point[3]) { return false; }
+ 
++        // Matrix groups whose model matrices are late-latched hands (rt64_vr_late.h): in eye passes
++        // RT64 moves them by the host's lateHands correction after interpolation. None by default.
++        virtual uint32_t lateGroups(const VrLateGroup **groups) const { return 0; }
++
++        // Workload thread, eye passes, right after eyeCamera for the same projection (only when
++        // lateGroups names any): each hand's correction, in the world space of the view eyeCamera
++        // was given. False leaves the hands as the game drew them. The workload's hands take the
++        // correction given for the camera projection in the primary camera group, else for its
++        // first camera projection.
++        virtual bool lateHands(uint32_t eye, VrLateHand hands[2]) { return false; }
++
+         // Workload thread, eye passes. Records the copy of the finished eye image (the main color
+         // target, its top-left width x height) into the eye's output, in the pass's command list
+         // before it is submitted. The source is in the SHADER_READ layout and must be left there.
+--- a/src/hle/rt64_workload.h
++++ b/src/hle/rt64_workload.h
+@@ -13,6 +13,7 @@
+ #include "shared/rt64_rsp_light.h"
+ #include "shared/rt64_rsp_lookat.h"
+ #include "shared/rt64_rsp_viewport.h"
++#include "shared/rt64_vr_late.h"
+ 
+ #include "rt64_command_warning.h"
+ #include "rt64_draw_call.h"
+@@ -61,6 +62,9 @@
+         float vrBillboardGameViewpoint[3] = {};
+         // Diagnostics: the game camera's back axis (RT64_VR_LOG_BILLBOARDS).
+         float vrBillboardGameBack[3] = {};
++        // Eye passes: the hands' late correction (VrHost::lateHands), ranked as the billboards'.
++        uint32_t vrLateRank = 0;
++        VrLateHand vrLateHands[2];
+ #   endif
+         std::vector<interop::float4x4> prevViewTransforms;
+         std::vector<interop::float4x4> prevProjTransforms;
+--- a/src/hle/rt64_workload_queue.cpp
++++ b/src/hle/rt64_workload_queue.cpp
+@@ -387,7 +387,10 @@
+         // Eye passes with billboards always process the transforms: the billboards are turned there.
+         const VrBillboardGroup *vrBillboardGroups = nullptr;
+         const uint32_t vrBillboardGroupCount = ((vrHost != nullptr) && (vrEye >= 0)) ? vrHost->billboardGroups(&vrBillboardGroups) : 0;
+-        const bool processTransforms = prevFrame.matched || ((vrBillboardGroupCount > 0) && (vrBillboardGroups != nullptr));
++        const VrLateGroup *vrLateGroups = nullptr;
++        const uint32_t vrLateGroupCount = ((vrHost != nullptr) && (vrEye >= 0)) ? vrHost->lateGroups(&vrLateGroups) : 0;
++        const bool processTransforms = prevFrame.matched || ((vrBillboardGroupCount > 0) && (vrBillboardGroups != nullptr))
++            || ((vrLateGroupCount > 0) && (vrLateGroups != nullptr));
+ #   else
+         const bool processTransforms = prevFrame.matched;
+ #   endif
+@@ -405,6 +408,11 @@
+                 transformParams.vrBillboardGroups = vrBillboardGroups;
+                 transformParams.vrBillboardGroupCount = vrBillboardGroupCount;
+             }
++
++            if (vrLateGroups != nullptr) {
++                transformParams.vrLateGroups = vrLateGroups;
++                transformParams.vrLateGroupCount = vrLateGroupCount;
++            }
+ #       endif
+             transformProcessor.process(transformParams);
+             transformProcessor.upload(transformParams);
+--- a/src/render/rt64_projection_processor.cpp
++++ b/src/render/rt64_projection_processor.cpp
+@@ -42,6 +42,7 @@
+ #       if RT64_VR
+             drawData.modViewProjFogRemaps = drawData.viewProjFogRemaps;
+             drawData.vrBillboardViewpointRank = 0;
++            drawData.vrLateRank = 0;
+ #       endif
+             drawData.prevViewTransforms = drawData.viewTransforms;
+             drawData.prevProjTransforms = drawData.projTransforms;
+@@ -195,6 +196,20 @@
+                         drawData.vrBillboardGameBack[2] = gameCamera[2][2];
+                     }
+                 }
++
++                // The hands' late correction, from the same display frame as this eye's view.
++                const VrLateGroup *lateGroups = nullptr;
++                if (vrHost->lateGroups(&lateGroups) > 0) {
++                    const uint32_t groupIndex = drawData.viewProjTransformGroups[proj.transformsIndex];
++                    const uint32_t matrixId = drawData.transformGroups[groupIndex].matrixId;
++                    const uint32_t rank = ((p.vrCameraGroups[0] != 0) && (matrixId == p.vrCameraGroups[0])) ? 2 : 1;
++                    VrLateHand hands[2];
++                    if ((rank > drawData.vrLateRank) && vrHost->lateHands(uint32_t(p.vrEye), hands)) {
++                        drawData.vrLateRank = rank;
++                        drawData.vrLateHands[0] = hands[0];
++                        drawData.vrLateHands[1] = hands[1];
++                    }
++                }
+             }
+ #       endif
+ 
+--- a/src/render/rt64_transform_processor.cpp
++++ b/src/render/rt64_transform_processor.cpp
+@@ -76,7 +76,7 @@
+ #           if RT64_VR
+                 // Eye passes with billboards upload copies like interpolated transforms, turned
+                 // below when there is a viewpoint.
+-                if (p.vrBillboardGroupCount > 0) {
++                if ((p.vrBillboardGroupCount > 0) || (p.vrLateGroupCount > 0)) {
+                     lerpWorldTransforms = drawData.worldTransforms;
+                     prevWorldTransforms = drawData.worldTransforms;
+                 }
+@@ -87,11 +87,73 @@
+             if ((p.vrBillboardGroupCount > 0) && (drawData.vrBillboardViewpointRank > 0) && (lerpWorldTransforms.size() == drawData.worldTransforms.size())) {
+                 faceBillboards(p, drawData);
+             }
++
++            if ((p.vrLateGroupCount > 0) && (drawData.vrLateRank > 0) && (lerpWorldTransforms.size() == drawData.worldTransforms.size())) {
++                lateHands(p, drawData);
++            }
+ #       endif
+         }
+     }
+ 
+ #if RT64_VR
++    void TransformProcessor::lateHands(const ProcessParams &p, DrawData &drawData) {
++        // Diagnostics: RT64_VR_LOG_LATE=<period> logs every period-th call (1 means 600) how many
++        // matrices moved and each hand's offset.
++        static const uint64_t logPeriod = (getenv("RT64_VR_LOG_LATE") != nullptr) ? std::max<uint64_t>(1, strtoull(getenv("RT64_VR_LOG_LATE"), nullptr, 10)) : 0;
++        static uint64_t logCalls = 0;
++        const bool logThis = (logPeriod > 0) && ((logCalls++ % ((logPeriod == 1) ? 600 : logPeriod)) == 0);
++        if (!drawData.vrLateHands[0].valid && !drawData.vrLateHands[1].valid) {
++            return;
++        }
++
++        uint32_t moved = 0;
++        const size_t transformCount = std::min(drawData.worldTransforms.size(), drawData.worldTransformGroups.size());
++        for (size_t t = 0; t < transformCount; t++) {
++            const uint32_t groupIndex = drawData.worldTransformGroups[t];
++            if (groupIndex >= drawData.transformGroups.size()) {
++                continue;
++            }
++
++            const VrLateGroup *group = vrLateGroupFor(p.vrLateGroups, p.vrLateGroupCount, drawData.transformGroups[groupIndex].matrixId);
++            if ((group == nullptr) || (group->hand > 1) || !drawData.vrLateHands[group->hand].valid) {
++                continue;
++            }
++
++            // The current and the previous (motion) matrix move together, so the correction never
++            // reads as the hand's own motion.
++            auto apply = [&](interop::float4x4 &matrix) {
++                float m[16];
++                for (int r = 0; r < 4; r++) {
++                    for (int c = 0; c < 4; c++) {
++                        m[r * 4 + c] = matrix[r][c];
++                    }
++                }
++
++                vrLateApply(m, *group, drawData.vrLateHands[group->hand]);
++                for (int r = 0; r < 4; r++) {
++                    for (int c = 0; c < 3; c++) {
++                        matrix[r][c] = m[r * 4 + c];
++                    }
++                }
++            };
++
++            apply(drawData.lerpWorldTransforms[t]);
++            drawData.invTWorldTransforms[t] = hlslpp::transpose(hlslpp::inverse(drawData.lerpWorldTransforms[t]));
++            if (t < drawData.prevWorldTransforms.size()) {
++                apply(drawData.prevWorldTransforms[t]);
++            }
++
++            moved++;
++        }
++
++        if (logThis) {
++            const VrLateHand &a = drawData.vrLateHands[0], &b = drawData.vrLateHands[1];
++            fprintf(stdout, "[rt64-vr] late hands: %u matrices moved; left %s %.1f %.1f %.1f, right %s %.1f %.1f %.1f\n", moved,
++                a.valid ? "on" : "off", a.offset[0], a.offset[1], a.offset[2], b.valid ? "on" : "off", b.offset[0], b.offset[1], b.offset[2]);
++            fflush(stdout);
++        }
++    }
++
+     void TransformProcessor::faceBillboards(const ProcessParams &p, DrawData &drawData) {
+         // Diagnostics: RT64_VR_LOG_BILLBOARDS=<period> logs every period-th call (1 means 600) how
+         // many billboards were turned, and the first one before and after.
+--- a/src/render/rt64_transform_processor.h
++++ b/src/render/rt64_transform_processor.h
+@@ -8,6 +8,7 @@
+ 
+ #if RT64_VR
+ #include "shared/rt64_vr_billboard.h"
++#include "shared/rt64_vr_late.h"
+ #endif
+ 
+ namespace RT64 {
+@@ -31,6 +32,10 @@
+             // after interpolation (rt64_vr_billboard.h).
+             const VrBillboardGroup *vrBillboardGroups = nullptr;
+             uint32_t vrBillboardGroupCount = 0;
++            // Eye pass: model matrices in these groups take the workload's late hand correction
++            // after interpolation (rt64_vr_late.h).
++            const VrLateGroup *vrLateGroups = nullptr;
++            uint32_t vrLateGroupCount = 0;
+ #       endif
+         };
+ 
+@@ -41,6 +46,7 @@
+         void upload(const ProcessParams &p);
+ #   if RT64_VR
+         static void faceBillboards(const ProcessParams &p, DrawData &drawData);
++        static void lateHands(const ProcessParams &p, DrawData &drawData);
+ #   endif
+     };
+ };
+\ No newline at end of file
+--- /dev/null
++++ b/src/shared/rt64_vr_late.h
+@@ -0,0 +1,84 @@
++// Late-latched model matrices in VR eye passes (hands). A game draws a tracked hand where the
++// controller was when it built the frame, and RT64 then interpolates between game frames: in the
++// headset the hand trails the controller by a game frame and more, and fast swings leave it
++// behind. The eye pass moves the model matrices the host names (by matrix group) by a correction
++// the host works out from the controller's pose at display time. Shared by the transform
++// processor and host tests.
++#pragma once
++
++#include <cstdint>
++
++namespace RT64 {
++    // Model matrices in matrix groups firstId..lastId (inclusive) belong to hand `hand` (0 or 1).
++    struct VrLateGroup {
++        uint32_t firstId = 0;
++        uint32_t lastId = 0;
++        uint32_t hand = 0;
++        // Rigid: the whole matrix follows the hand (the correction's turn about the pivot, then
++        // its offset). Otherwise a limb: the offset only, weighted along the matrix's local Z from
++        // weight0 at z = -unit to weight1 at z = +unit (a forearm's elbow end half, its hand end
++        // all of it), so the limb stays joined at both ends.
++        uint32_t rigid = 0;
++        float unit = 1.0f;
++        float weight0 = 0.0f;
++        float weight1 = 1.0f;
++    };
++
++    // One hand's correction, in the world space of the view the host's eyeCamera was given.
++    struct VrLateHand {
++        uint32_t valid = 0;
++        float pivot[3] = {};    // the hand as the game drew it (interpolated): the turn's centre
++        float offset[3] = {};   // where the hand is now, less where it was drawn
++        float turn[9] = { 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f };   // row-major, v' = v * turn
++    };
++
++    inline const VrLateGroup *vrLateGroupFor(const VrLateGroup *groups, uint32_t groupCount, uint32_t matrixId) {
++        for (uint32_t i = 0; i < groupCount; i++) {
++            if ((matrixId >= groups[i].firstId) && (matrixId <= groups[i].lastId)) {
++                return &groups[i];
++            }
++        }
++
++        return nullptr;
++    }
++
++    // m: a model (world) matrix, row-major 4x4 in RT64's row-vector convention (rows 0-2 the
++    // local axes in world space, row 3 the position).
++    inline void vrLateApply(float m[16], const VrLateGroup &group, const VrLateHand &hand) {
++        if (!hand.valid) {
++            return;
++        }
++
++        if (group.rigid) {
++            float rows[4][3];
++            for (int r = 0; r < 3; r++) {
++                for (int c = 0; c < 3; c++) {
++                    rows[r][c] = m[r * 4 + 0] * hand.turn[0 * 3 + c] + m[r * 4 + 1] * hand.turn[1 * 3 + c] + m[r * 4 + 2] * hand.turn[2 * 3 + c];
++                }
++            }
++
++            const float p[3] = { m[12] - hand.pivot[0], m[13] - hand.pivot[1], m[14] - hand.pivot[2] };
++            for (int c = 0; c < 3; c++) {
++                rows[3][c] = p[0] * hand.turn[0 * 3 + c] + p[1] * hand.turn[1 * 3 + c] + p[2] * hand.turn[2 * 3 + c] + hand.pivot[c] + hand.offset[c];
++            }
++
++            for (int r = 0; r < 4; r++) {
++                for (int c = 0; c < 3; c++) {
++                    m[r * 4 + c] = rows[r][c];
++                }
++            }
++
++            return;
++        }
++
++        // v' = v * m + w(v.z) * offset, w linear in v.z: the Z row takes the slope, the position
++        // row the middle.
++        const float unit = (group.unit > 0.0f) ? group.unit : 1.0f;
++        const float slope = (group.weight1 - group.weight0) / (2.0f * unit);
++        const float middle = 0.5f * (group.weight0 + group.weight1);
++        for (int c = 0; c < 3; c++) {
++            m[8 + c] += slope * hand.offset[c];
++            m[12 + c] += middle * hand.offset[c];
++        }
++    }
++};
