@@ -1,0 +1,4 @@
+module Dk64vr
+ApplicationWindow 6.0 ApplicationWindow.qml
+import org.kde.desktop
+import QtQuick.Controls.Fusion

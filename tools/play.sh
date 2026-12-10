@@ -45,20 +45,25 @@ if [[ $build == 1 ]]; then
 fi
 
 echo "[play] starting WiVRn (its window shows the pairing PIN the first time)..."
-flatpak run "$wivrn" >/dev/null 2>&1 &
+# its PC dashboard with a Start DK64 button (tools/wivrn-button; the stock one if that fails)
+wivrn_env=()
+while IFS= read -r line; do wivrn_env+=(--env="$line"); done < <("$repo/tools/wivrn-button/make-override.sh" 2>/dev/null)
+flatpak run "${wivrn_env[@]}" "$wivrn" >/dev/null 2>&1 &
 disown
 
 echo
 echo "[play] Put the headset on, open WiVRn there and connect to this PC."
-echo "[play] Then press \"Start DK64\" in the headset's app list (it shows while no VR game runs),"
+echo "[play] Then press \"Start DK64\" in the headset's app list (it shows while no VR game runs)"
+echo "[play] or bottom right in the WiVRn window here,"
 echo -n "[play] or press Enter here to start the game (Ctrl+C closes everything)... "
-# wait for Enter, or for the game to be started from the headset (tools/headset-start.sh)
+# wait for Enter, or for the game to be started from the headset or the WiVRn window
+# (tools/headset-start.sh)
 while :; do
     read -r -t 1 _
     rc=$?
     if pgrep -x DK64Recompiled >/dev/null; then
         echo
-        echo "[play] the game was started from the headset (log: run/logs/last-run.log)."
+        echo "[play] the game was started from the headset or the WiVRn window (log: run/logs/last-run.log)."
         while pgrep -x DK64Recompiled >/dev/null; do sleep 1; done
         echo "[play] the game closed."
         exit 0
