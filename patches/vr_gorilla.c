@@ -949,6 +949,7 @@ static void vr_setup_params(Actor *player) {
     vr_params.swim_reach_area = 0.05f;
     vr_params.swim_idle_area = 0.08f;
     vr_params.swim_idle_speed = 0.5f * vr_ws;
+    vr_params.water_launch_max = 2.5f * vr_ws;
     vr_params.water_gravity = 0.0f;
     vr_params.unstick_distance = 1.0f * vr_ws;
     vr_params.history_frames = 3;

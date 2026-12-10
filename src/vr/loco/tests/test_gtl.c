@@ -692,12 +692,13 @@ static void test_swim_by_velocity(void) {
 /* One stroke pattern, as a person moves (m/s, relative to the body; -z is back, +z forward
  * where you look): `pull` back for tp seconds, `reach` forward for tr, still for tg. Each hand
  * starts `lag` of a cycle later (0: together). Returns the average speed forward over 8 s. */
-static float swim_pattern(float pull, float tp, float reach, float tr, float tg, float lag, float side) {
+static float swim_pattern_look(float pull, float tp, float reach, float tr, float tg, float lag, float side, gtl_vec3 look) {
     rig r;
     int f;
     const float dt = 1.0f / 90.0f, per = tp + tr + tg;
     float z0;
     swim_rig(&r);
+    r.in.look = look;
     z0 = r.s.body.z;
     for (f = 0; f < 8 * 90; f++) {
         int h;
@@ -711,6 +712,37 @@ static float swim_pattern(float pull, float tp, float reach, float tr, float tg,
         rig_step(&r, 1, Z3, Z3, Z3);
     }
     return (r.s.body.z - z0) / 15.0f / 8.0f;
+}
+
+static float swim_pattern(float pull, float tp, float reach, float tr, float tg, float lag, float side) {
+    return swim_pattern_look(pull, tp, reach, tr, tg, lag, side, V(0, 0, 1));
+}
+
+static void test_swim_looking_down(void) {
+    /* round 5: under water you look where you go, often down at the water; a level breaststroke
+     * there counted its reach as a pull (it went towards the heading, not the pitched look) */
+    float level = swim_pattern(2.0f, 0.4f, 1.2f, 0.6f, 0.4f, 0.0f, 0.5f);
+    float down = swim_pattern_look(2.0f, 0.4f, 1.2f, 0.6f, 0.4f, 0.0f, 0.5f, V(0, -0.8f, 0.6f));
+    float doggy_down = swim_pattern_look(1.5f, 0.4f, 1.5f, 0.4f, 0.0f, 0.5f, 0.0f, V(0, -0.8f, 0.6f));
+    CHECK(down > 0.8f * level, "breaststroke looking down: %f m/s, level %f", down, level);
+    CHECK(doggy_down > 0.6f, "doggy paddle looking down: %f m/s", doggy_down);
+}
+
+static void test_water_push_off_is_gentle(void) {
+    /* round 5: a hand on the pool floor let go at land speed threw you 3-6 m/s through the water.
+     * The same hard push as test_fast_push_launches, in the water: a push, not a throw */
+    rig r;
+    setup_hand_on_floor(&r);
+    r.in.mode = GTL_MODE_WATER;
+    r.in.swim_by_velocity = 1;
+    r.in.look = V(0, 0, 1);
+    r.p.gravity = r.p.buoyancy = 0.0f;
+    r.launches = 0;
+    rig_step(&r, 6, V(0, -2.0f, 0), Z3, Z3);
+    rig_step(&r, 1, V(0, 3.0f, 0), Z3, Z3);
+    CHECK(vlen_test(r.s.velocity) <= r.p.water_launch_max + 0.01f, "water push off at %f m/s (cap %f)",
+          vlen_test(r.s.velocity) / 15.0f, r.p.water_launch_max / 15.0f);
+    CHECK(r.s.velocity.y > 0.5f * 15.0f, "the push off should still lift: vy %f m/s", r.s.velocity.y / 15.0f);
 }
 
 static void test_swim_strokes(void) {
@@ -896,6 +928,8 @@ int main(void) {
         { "water stroke direction averages", test_water_stroke_direction_averages },
         { "water stroke always", test_water_stroke_always },
         { "water breaststroke by motion", test_water_motion_breaststroke },
+        { "swimming looking down", test_swim_looking_down },
+        { "water push off is gentle", test_water_push_off_is_gentle },
         { "water push down rises", test_water_motion_push_down_rises },
         { "water stroke ends out of the water", test_water_stroke_ends_out_of_water },
         { "still water is still", test_water_still_is_still },

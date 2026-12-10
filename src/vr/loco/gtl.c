@@ -83,6 +83,7 @@ void gtl_default_params(gtl_params *p) {
     p->swim_reach_area = 0.05f;
     p->swim_idle_area = 0.08f;
     p->swim_idle_speed = 0.5f * 15.0f;
+    p->water_launch_max = 2.5f * 15.0f;
     p->water_gravity = 0.0f;
 
     p->max_slide_iterations = 4;
@@ -450,9 +451,24 @@ void gtl_step(gtl_state *s, const gtl_params *p, const gtl_world *w, const gtl_i
             if (u_len < p->swim_idle_speed * p->swim_gain) {
                 area = p->swim_idle_area;
             } else {
-                /* towards the look: the reach back, streamlined; away from it: the pull */
-                float c = (look_len > GTL_EPS) ? vdot(u, in->look) / (u_len * look_len) : -1.0f;
+                /* The reach back is streamlined, the pull isn't. A reach goes the way the body
+                 * faces (the look's heading, level: round 5, looking down at the water turned
+                 * a level reach into a backwards push) or straightens the arm out from the
+                 * chest; a pull sweeps back, down or in towards the body. */
+                gtl_vec3 heading = v3(in->look.x, 0.0f, in->look.z);
+                float hl = vlen(w, heading);
+                float c = (hl > GTL_EPS && look_len > GTL_EPS) ? vdot(u, heading) / (u_len * hl) : -1.0f;
                 float k = fclampf((c - 0.2f) / 0.4f, 0.0f, 1.0f);
+                {
+                    gtl_vec3 chest = vsub(in->head, v3(0.0f, 0.2f * p->arm_length, 0.0f));
+                    gtl_vec3 arm = vsub(in->hand[h], chest);
+                    float al = vlen(w, arm);
+                    if (al > GTL_EPS) {
+                        float e = vdot(u, arm) / (u_len * al);
+                        float ke = fclampf((e - 0.3f) / 0.4f, 0.0f, 1.0f);
+                        k = (ke > k) ? ke : k;
+                    }
+                }
                 area = 1.0f + (p->swim_reach_area - 1.0f) * k;
                 if (p->swim_palm > 0.0f) {
                     float pl = vlen(w, in->hand_palm[h]);
@@ -612,10 +628,14 @@ void gtl_step(gtl_state *s, const gtl_params *p, const gtl_world *w, const gtl_i
             speed = vlen(w, v);
         }
         if (speed > p->min_launch_speed) {
-            if (!was_climbing) {
-                v = vmul(v, p->jump_multiplier);
+            if (in->mode == GTL_MODE_WATER) {
+                v = vclamp_len(w, v, p->water_launch_max);
+            } else {
+                if (!was_climbing) {
+                    v = vmul(v, p->jump_multiplier);
+                }
+                v = vclamp_len(w, v, p->max_jump_speed);
             }
-            v = vclamp_len(w, v, p->max_jump_speed);
             s->velocity = v;
             ev->launched = 1;
             ev->launch_velocity = v;

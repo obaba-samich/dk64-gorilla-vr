@@ -108,6 +108,9 @@ typedef struct gtl_params {
     float swim_reach_area;     /* 0..1: a hand moving towards the look (the reach back) */
     float swim_idle_area;      /* 0..1: a hand held about still */
     float swim_idle_speed;     /* units/s: below this a hand counts as still */
+    float water_launch_max;    /* units/s: a push off the floor or a wall under water goes no
+                                * faster (round 5: 3-6 m/s throws off the pool floor; no
+                                * jump multiplier in the water either) */
 
     int max_slide_iterations;
 } gtl_params;
