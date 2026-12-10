@@ -876,6 +876,9 @@ static void vr_diag_wall(Actor *player, u8 st) {
 }
 
 static s32 vr_vine_held;
+static s32 vr_vine_frames;          // game frames on the vine so far
+static s32 vr_vine_fling_wait;      // frames until a fling (A) may go again
+#define VR_VINE_GRACE 15            // game frames on a vine to close a grip before open hands let go
 #define VR_TREE_GRAB_MARGIN 0.5f   // metres past a climbable's reach a closing grip still takes hold
 static s32 vr_drive_fallback_logged;
 
@@ -2196,19 +2199,39 @@ void vr_gorilla_pre_frame(void) {
         }
         vr_diag_wall(player, st);
         vr_diag_vine(player, st);
-        // Vines: the game swings you while a grip holds on; open both hands and it flings you (A).
+        // Vines (a Gorilla Tag rope): the game swings you only while a grip holds on; open both
+        // hands and it flings you (A). Round 5: "it keeps me on if I let go of grip". Only a
+        // grip that had closed on the vine let go, so a Kong the game caught on a vine (jumped
+        // into it, hands open) stayed on whatever the hands did, and a fling the game ignored
+        // (its grab animation) wasn't pressed again. Now open hands let go once a short grace
+        // to close a grip is over, and the release goes again every third of a second until off.
+        // The release is Z (drop), not A: A on a vine is the game's jump to the next vine, which
+        // caught the Kong on vine after vine (headless, the vine training barrel: 4 s of vines
+        // after the grips opened). Not pressed mid-jump (88), only hanging on one (87).
         // (Not 99: that's Diddy's rocketbarrel, where an A press on opening the hands did nothing wanted.)
         if ((st == 87 || st == 88) && vr_extra_frames == 0) {
             s32 holding = vr_hands.grip[0] > 0.6f || vr_hands.grip[1] > 0.6f;
+            s32 open = vr_hands.grip[0] < 0.4f && vr_hands.grip[1] < 0.4f;
+            if (vr_vine_frames < 1000) {
+                vr_vine_frames++;
+            }
             if (holding) {
                 vr_vine_held = 1;
-            } else if (vr_vine_held && vr_hands.grip[0] < 0.4f && vr_hands.grip[1] < 0.4f) {
+            } else if (open && st == 87 && (vr_vine_held || vr_vine_frames > VR_VINE_GRACE)) {
+                if (vr_vine_fling_wait == 0) {
+                    vr_press(GST_N64_Z, 3);
+                    vr_vine_fling_wait = 10;
+                    recomp_printf("[vr-loco] let go of the vine: drop%s\n", vr_vine_held ? "" : " (hands open)");
+                }
                 vr_vine_held = 0;
-                vr_press(GST_N64_A, 3);
-                recomp_printf("[vr-loco] let go of the vine: fling\n");
+            }
+            if (vr_vine_fling_wait > 0) {
+                vr_vine_fling_wait--;
             }
         } else {
             vr_vine_held = 0;
+            vr_vine_frames = 0;
+            vr_vine_fling_wait = 0;
         }
     }
     if (vr_body_mode == VR_BODY_CLIMB && !vr_scripted) {
